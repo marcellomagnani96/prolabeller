@@ -1,0 +1,27 @@
+# --- Patient data must never enter git ---
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.m4v
+*.jpg
+*.jpeg
+*.png
+!app/resources/*.png
+*.vott
+*-asset.json
+*.prolabeller.json
+vott-json-export/
+*.pdf
+*.xlsx
+*.docx
+
+# --- Tooling ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+out/
+dist/
+.DS_Store

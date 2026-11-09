@@ -1,0 +1,84 @@
+# ProLabeller — Specifica (v1)
+
+Stato: approvata il 2026-11-09 (sessione di grilling). Progetto collegato: AI-01 · AENEAS.
+
+## Obiettivo
+1. Strumento interno per labellare il dataset AENEAS più velocemente di VoTT.
+2. Strumento con valore scientifico: registra tempi e interazioni fin dall'inizio, per un paper
+   sull'efficienza del labeling assistito (VoTT vs ProLabeller).
+
+Non è (per ora) un prodotto distribuito ai centri esterni.
+
+## Vincolo non negoziabile: compatibilità VoTT 2.2.0
+- ProLabeller **legge e scrive** il formato progetto VoTT (`<nome>.vott` + `<assetId>-asset.json`):
+  un fellow può riaprire in VoTT un progetto toccato da ProLabeller e viceversa.
+- L'export (`vott-json-export/<nome>-export.json` + `<video>.mp4#t=<ts>.jpg`) è **identico** a quello di VoTT.
+- Regioni: `POLYGON` con `points` e `boundingBox` (il modello YOLO usa i bounding box).
+- Test di accettazione: riaprire i video AENEAS già labellati, ri-esportarli, ottenere un export
+  identico (JSON) e immagini corrispondenti agli stessi frame; il progetto si riapre in VoTT.
+- Dettagli del formato: vedi `docs/vott-format.md`.
+
+## Architettura
+- App desktop **Electron** (UI TypeScript/React, più sottile possibile) + **motore Python**
+  (video via PyAV/ffmpeg, PyTorch, SAM 2.1, formato VoTT, export).
+- Comunicazione UI↔motore via **stdio** (JSON-RPC su righe), nessun server/porta localhost visibile.
+- Tutto in **locale** sul PC del fellow. Accelerazione MPS (Apple Silicon) e CUDA (NVIDIA), fallback CPU.
+- Motore AI dietro un'interfaccia separata (in v2: calcolo remoto su workstation).
+- UI in **inglese**. Prima macOS (Apple Silicon), poi Windows.
+
+## Funzionalità
+### Labels
+- Sezione "Labels": un file master unico con tutte le etichette, suddivise per approccio
+  (pterionale, endoscopico, retrosigmoideo…), caricato una volta.
+- Creando un progetto si sceglie l'approccio → compaiono le sue etichette (preset).
+- Ricerca rapida, hover con nome esteso, colori fissi, preset modificabili.
+- Il master è gestito da una persona; il progetto registra la versione del master.
+- Tag aggiunti fuori master: consentiti per progetto ma **segnalati esplicitamente**.
+- Nell'export restano le sigle (`name`) come oggi.
+
+### Labeling manuale agevolato
+1. Copia poligoni dal frame precedente (copy-forward).
+2. Tag da tastiera (1–9 + ricerca per sigla).
+3. Navigazione: frame per frame a 15 fps, salto al frame labellato successivo, timeline con marker per struttura.
+4. Editing vertici (aggiungi/togli/trascina).
+5. Lazo/pennello a mano libera → poligono.
+- Multi-clip: più video in un progetto.
+
+### Strumento seme
+- SAM (clic positivi/negativi) **oppure** region growing classico con slider di tolleranza.
+- Output: poligono modificabile, semplificato (default ~20–40 vertici, slider).
+- Convenzione: si contorna solo il **visibile**; struttura spezzata → più poligoni con lo stesso tag;
+  buchi piccoli chiusi automaticamente (VoTT non supporta buchi).
+
+### Propagazione temporale (opzionale, attivabile)
+- Tra keyframe, avanti e indietro (SAM 2.1 video).
+- Banner chiaro: **KEY FRAME** vs **PROPAGATED** (e "propagated + corrected").
+- Coda di revisione: accept / correct / reject, frame sospetti segnalati e prioritari.
+- Pulsante esplicito "Promote to keyframe & re-propagate".
+- Salvataggio: "save all" (default per ora) oppure "save reviewed only".
+
+### Metadati e log
+- Un solo sidecar per progetto `<nome>.prolabeller.json` (VoTT lo ignora): provenienza frame,
+  ID annotatore (pseudonimo), versione master label, tag fuori master, log aggregato.
+- Log **aggregato per poligono/frame** (tempo attivo, clic, vertici, strumento, correzioni): leggero.
+  Modalità verbose (eventi grezzi) solo in v2, per sessioni di studio.
+- Export identico a VoTT per default; sidecar incluso solo con opzione "include metadata".
+
+## Milestone
+- **M0** Fondamenta e compatibilità: app Electron + motore Python, apertura multi-clip,
+  griglia 15 fps, navigazione/timeline, visualizzazione label esistenti, import/export VoTT.
+- **M1** Manuale agevolato + Labels + autosave + log aggregato.
+- **M2** Strumento seme (SAM + region growing).
+- **M3** Propagazione + revisione.
+- **M4** Packaging (installer macOS e Windows CUDA/CPU).
+- **v2** Confronto inter-annotatore (Dice/IoU), pre-label con YOLO AENEAS, calcolo remoto, log verbose.
+
+## Metodo
+- git dal giorno 1, repo privato GitHub. Test automatici sulle parti critiche.
+- Fine di ogni milestone: walkthrough del codice Python + piccole modifiche fatte dall'utente.
+- **Dati paziente mai nel repo**: video, frame, progetti reali e ID dei casi restano fuori da git.
+  I test su dati reali leggono un percorso da variabile d'ambiente.
+
+## Domande aperte (da chiedere al team che allena il modello)
+1. Lo split train/test è per video/paziente o per frame?
+2. Lo script VoTT→YOLO legge solo `boundingBox` o anche `points`?
