@@ -45,9 +45,16 @@ in pixel coordinates of `asset.size`.
 
 ## Export (`vottJson` provider, "Only tagged assets")
 - `exportObject = {...project}` with `assets` replaced (same key position) by
-  `{assetId: assetMetadata}` for project assets with `state == 2` and `type != 2`, in `.vott` `assets` order;
-  then `sourceConnection`, `targetConnection`, `exportFormat` are deleted.
+  `{assetId: assetMetadata}` for project assets with `state == 2` and `type != 2`, in **reverse** `.vott`
+  `assets` order (VoTT's `mapAsync` takes items with `Array.pop()`); then `sourceConnection`,
+  `targetConnection`, `exportFormat` are deleted. A tagged asset without a metadata file exports with `regions: []`.
 - In the export, each `asset.name` gets `".jpg"` appended (`case.mp4#t=80.466667.jpg`); everything else
   equals the `-asset.json` content.
 - Images: the frame at `timestamp` drawn on a canvas at native size, `toBlob("image/jpeg", 1.0)`.
-  Bytes cannot be identical across decoders; we guarantee same file name, same size, same frame.
+  Bytes cannot be identical across encoders; we guarantee same file name, same size, same frame.
+
+## Which video frame is "the frame at t"
+Chromium's `<video>` seek shows the **last frame starting strictly before `t`**, except when a **keyframe**
+starts exactly at `t` (then that keyframe); `t = 0` → first frame. With 25 fps sources and the 15 fps grid,
+`t` hits a frame start every 0.2 s, so this matters. Verified on all 151 AENEAS exported images
+(PSNR ≥ 44.4 dB against our decode, colours included).

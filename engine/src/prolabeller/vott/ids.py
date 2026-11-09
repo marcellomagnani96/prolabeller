@@ -9,7 +9,7 @@ import copy
 import hashlib
 import math
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 ASSET_TYPE_VIDEO = 2
 ASSET_TYPE_VIDEO_FRAME = 3
@@ -25,6 +25,13 @@ def encode_file_uri(path: str) -> str:
     """Replicate VoTT's ``encodeFileURI(path, true)``."""
     encoded = quote(str(path).replace("\\", "/"), safe=_ENCODE_URI_SAFE)
     return "file:" + encoded.replace("#", "%23").replace("?", "%3F")
+
+
+def file_uri_to_path(uri: str) -> Path:
+    """Inverse of :func:`encode_file_uri` (also drops a ``#t=...`` frame suffix)."""
+    if not uri.startswith("file:"):
+        raise ValueError(f"not a file URI: {uri}")
+    return Path(unquote(uri[len("file:"):].split("#", 1)[0]))
 
 
 def asset_id(uri: str) -> str:

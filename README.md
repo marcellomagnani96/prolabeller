@@ -14,3 +14,17 @@ Labeling tool for intraoperative video, built for the AENEAS project and **compa
 ## Patient data
 Videos, frames, real projects and case IDs **never** go into git (see `.gitignore`).
 Tests on real data read the folder from `PROLABELLER_GOLDEN_DIR` and are skipped otherwise.
+
+## Development
+```bash
+cd engine
+uv sync
+PYTHONPATH=src uv run pytest            # unit tests (synthetic data only)
+
+# acceptance tests on real VoTT projects (never committed):
+PROLABELLER_GOLDEN_DIR=".../AI-01 · AENEAS/video_labelled" \
+PROLABELLER_GOLDEN_VIDEO_DIR=".../AI-01 · AENEAS/video_raw" \
+PYTHONPATH=src uv run pytest -k golden
+```
+`PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
+"hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
