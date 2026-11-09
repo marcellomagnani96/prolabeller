@@ -25,3 +25,6 @@ packages = ["src/prolabeller"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# src on sys.path explicitly: on macOS iCloud folders .venv gets the "hidden" flag
+# and Python 3.13 skips hidden .pth files, breaking the editable install.
+pythonpath = ["src"]
