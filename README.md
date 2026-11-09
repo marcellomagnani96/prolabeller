@@ -28,3 +28,17 @@ PYTHONPATH=src uv run pytest -k golden
 ```
 `PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
 "hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
+
+### Desktop app
+```bash
+cd app
+npm install
+npm run dev          # Electron with hot reload; starts the engine via `uv run` from ../engine
+npm test             # unit tests (engine client, timeline)
+npm run typecheck
+```
+Dev smoke run (opens a project, takes screenshots, quits):
+`PROLABELLER_OPEN=<project folder> PROLABELLER_SMOKE_DIR=<out dir> npx electron-vite preview`
+
+Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
+videos) live in Electron's userData folder, never in project folders.

@@ -1,0 +1,73 @@
+import { join } from "node:path";
+import { BrowserWindow, app, dialog, ipcMain } from "electron";
+import type { SecurityToken } from "../shared/types";
+import type { EngineClient } from "./engineClient";
+import { startEngine } from "./engineProcess";
+import { loadSettings, rememberProject, rememberRelink, rememberToken } from "./settings";
+import { runSmoke } from "./smoke";
+
+let engine: EngineClient;
+let win: BrowserWindow | null = null;
+let quitting = false;
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: "#1e1f22",
+    title: "ProLabeller",
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  else win.loadFile(join(__dirname, "../renderer/index.html"));
+  win.on("closed", () => (win = null));
+}
+
+function registerIpc(): void {
+  ipcMain.handle("engine:call", (_e, method: string, params: Record<string, unknown>) => engine.call(method, params));
+
+  ipcMain.handle("dialog:openFolder", async (_e, title: string) => {
+    const r = await dialog.showOpenDialog(win!, { title, properties: ["openDirectory", "createDirectory"] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle("dialog:openVideo", async (_e, title: string) => {
+    const r = await dialog.showOpenDialog(win!, {
+      title,
+      properties: ["openFile"],
+      filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "avi", "mkv", "webm"] }],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
+
+  ipcMain.handle("settings:get", () => ({ ...loadSettings(), autoOpen: process.env.PROLABELLER_OPEN ?? null }));
+  ipcMain.handle("settings:rememberProject", (_e, folder: string, name: string) => rememberProject(folder, name));
+  ipcMain.handle("settings:rememberToken", (_e, token: SecurityToken) => rememberToken(token));
+  ipcMain.handle("settings:rememberRelink", (_e, folder: string, videoId: string, path: string) =>
+    rememberRelink(folder, videoId, path),
+  );
+}
+
+app.whenReady().then(() => {
+  engine = startEngine((code) => {
+    if (code !== 0 && !quitting) {
+      dialog.showErrorBox("ProLabeller engine stopped", `The Python engine exited (code ${code}). Please restart ProLabeller.`);
+    }
+  }).client;
+  registerIpc();
+  createWindow();
+  if (process.env.PROLABELLER_SMOKE_DIR && win) void runSmoke(win, process.env.PROLABELLER_SMOKE_DIR);
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("before-quit", () => (quitting = true));
+app.on("window-all-closed", () => app.quit());
+
