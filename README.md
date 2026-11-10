@@ -26,6 +26,12 @@ PROLABELLER_GOLDEN_DIR=".../AI-01 · AENEAS/video_labelled" \
 PROLABELLER_GOLDEN_VIDEO_DIR=".../AI-01 · AENEAS/video_raw" \
 PYTHONPATH=src uv run pytest -k golden
 ```
+Note (2026-11-10): the `vott-json-export` of one of the two golden cases was overwritten by a ProLabeller export
+(before exports became non-destructive). Its JSON was byte-identical to VoTT's, but that golden test now
+compares against ProLabeller output; the other case still holds the original VoTT export.
+
+Exports never overwrite: an existing `vott-json-export` is renamed `vott-json-export.previous-<timestamp>`.
+
 `PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
 "hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import __version__
 from .video.frames import FrameReader, encode_jpeg, probe
-from .vott.export import export_vott_json, tagged_metadata
+from .vott.export import export_vott_json
 from .vott.ids import file_uri_to_path, snap_timestamp
 from .vott.project import VottProject, create_project, load_project
 
@@ -81,6 +81,7 @@ class Session:
             for v in p.videos()
         }
         return {"name": p.name, "folder": str(p.folder), "fps": p.fps, "tags": p.tags,
+                "security_token": p.data.get("securityToken"),
                 "videos": videos, "frames": frames}
 
     # --- methods ------------------------------------------------------------
@@ -129,8 +130,8 @@ class Session:
 
     def export(self) -> dict:
         p = self._require_project()
-        out = export_vott_json(p, video_paths=self.video_paths)
-        return {"path": str(out), "count": len(tagged_metadata(p))}
+        r = export_vott_json(p, video_paths=self.video_paths)
+        return {"path": str(r.json_path), "count": r.count, "previous": str(r.previous) if r.previous else None}
 
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export"}

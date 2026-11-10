@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import type { SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
@@ -36,6 +36,14 @@ function registerIpc(): void {
   ipcMain.handle("dialog:openFolder", async (_e, title: string) => {
     const r = await dialog.showOpenDialog(win!, { title, properties: ["openDirectory", "createDirectory"] });
     return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle("dialog:openProject", async (_e, title: string) => {
+    const r = await dialog.showOpenDialog(win!, {
+      title,
+      properties: ["openFile"],
+      filters: [{ name: "VoTT project", extensions: ["vott"] }],
+    });
+    return r.canceled ? null : dirname(r.filePaths[0]);
   });
   ipcMain.handle("dialog:openVideo", async (_e, title: string) => {
     const r = await dialog.showOpenDialog(win!, {

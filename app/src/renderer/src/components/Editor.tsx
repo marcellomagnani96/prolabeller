@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { STATE_TAGGED, type FrameInfo, type ProjectSummary } from "../../../shared/types";
+import { STATE_TAGGED, type FrameInfo, type ProjectSummary, type SecurityToken } from "../../../shared/types";
 import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeline";
 import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
+import { TokenNotice } from "./TokenNotice";
 import { FrameView } from "./FrameView";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
@@ -19,6 +20,13 @@ export function Editor({ project, onChange, onClose }: Props) {
   const [showRegions, setShowRegions] = useState(true);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [token, setToken] = useState<SecurityToken | null>(null);
+  const [showToken, setShowToken] = useState(false);
+
+  useEffect(() => {
+    // Tokens are known only for projects created with ProLabeller on this computer.
+    window.settings.get().then((s) => setToken(s.tokens.find((t) => t.name === project.security_token) ?? null));
+  }, [project.security_token]);
 
   const video = project.videos.find((v) => v.id === videoId) ?? null;
   const fps = project.fps;
@@ -72,8 +80,10 @@ export function Editor({ project, onChange, onClose }: Props) {
   async function doExport() {
     setExporting(true);
     try {
-      const r = await window.engine.call<{ path: string; count: number }>("export");
-      setToast({ text: `Exported ${r.count} tagged frames to ${r.path}` });
+      const r = await window.engine.call<{ path: string; count: number; previous: string | null }>("export");
+      const kept = r.previous ? `\nThe previous export was kept in ${r.previous}` : "";
+      const none = r.count === 0 ? "\nNo frame is labelled yet, so the export contains only the JSON." : "";
+      setToast({ text: `Exported ${r.count} labelled frames to ${r.path}${none}${kept}` });
     } catch (e) {
       setToast({ text: (e as Error).message, error: true });
     } finally {
@@ -103,6 +113,11 @@ export function Editor({ project, onChange, onClose }: Props) {
         </button>
         <span className="project-name">{project.name}</span>
         <span className="spacer" />
+        {token && (
+          <button onClick={() => setShowToken(true)} title="Security token needed to open this project in VoTT">
+            VoTT token
+          </button>
+        )}
         <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (V)">
           {showRegions ? "Hide labels" : "Show labels"}
         </button>
@@ -139,6 +154,7 @@ export function Editor({ project, onChange, onClose }: Props) {
 
       <TagPanel tags={project.tags} regions={regions} frames={project.frames[videoId] ?? []} />
 
+      {showToken && token && <TokenNotice token={token} onClose={() => setShowToken(false)} />}
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} onClick={() => setToast(null)}>
           {toast.text}

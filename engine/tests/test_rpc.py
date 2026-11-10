@@ -58,6 +58,7 @@ def test_open_navigate_export(engine, tmp_path, gray_video):
     folder = build_vott_project(tmp_path / "t", gray_video)
     summary = engine.call("open_project", folder=str(folder))["result"]
     assert summary["name"] == "Synthetic Case" and summary["fps"] == 15
+    assert summary["security_token"] == "Synthetic Case Token"
     [video] = summary["videos"]
     assert video["exists"] and video["duration"] == pytest.approx(4.0, abs=0.05)
     assert video["width"] == 320
@@ -70,7 +71,9 @@ def test_open_navigate_export(engine, tmp_path, gray_video):
     assert base64.b64decode(frame["jpeg_b64"])[:2] == b"\xff\xd8"
 
     exported = engine.call("export")["result"]
-    assert exported["count"] == 2 and Path(exported["path"]).is_file()
+    assert exported["count"] == 2 and Path(exported["path"]).is_file() and exported["previous"] is None
+    again = engine.call("export")["result"]
+    assert Path(again["previous"]).is_dir()  # the first export was kept, not overwritten
 
 
 def test_missing_video_can_be_relinked(engine, tmp_path, gray_video):

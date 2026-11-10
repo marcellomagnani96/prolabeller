@@ -9,6 +9,7 @@ const engine: EngineApi = {
 const dialogs: DialogsApi = {
   openFolder: (title) => ipcRenderer.invoke("dialog:openFolder", title),
   openVideo: (title) => ipcRenderer.invoke("dialog:openVideo", title),
+  openProject: (title) => ipcRenderer.invoke("dialog:openProject", title),
 };
 
 const settings: SettingsApi = {

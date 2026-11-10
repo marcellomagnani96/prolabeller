@@ -42,9 +42,9 @@ export function Home({ onOpened, onCreated }: Props) {
           New project
           <span>from a folder of videos</span>
         </button>
-        <button className="big" disabled={busy} onClick={async () => open(await window.dialogs.openFolder("Open VoTT project folder"))}>
+        <button className="big" disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))}>
           Open project
-          <span>a folder containing a .vott file</span>
+          <span>select its .vott file</span>
         </button>
       </div>
       {error && <div className="error">{error}</div>}

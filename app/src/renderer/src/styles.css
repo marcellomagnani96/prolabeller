@@ -114,5 +114,5 @@ input {
 .cursor { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .shortcuts { color: var(--muted); font-size: 11px; padding: 0 12px 8px; }
 
-.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 70%; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; cursor: pointer; z-index: 20; overflow-wrap: anywhere; }
+.toast { white-space: pre-line; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 70%; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; cursor: pointer; z-index: 20; overflow-wrap: anywhere; }
 .toast.error { border-color: var(--danger); color: var(--danger); }

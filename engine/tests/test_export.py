@@ -8,7 +8,7 @@ from PIL import Image
 from conftest import build_vott_project, golden_projects
 from prolabeller.jsonio import dumps, read_json
 from prolabeller.video.frames import FrameReader
-from prolabeller.vott.export import ExportError, export_vott_json
+from prolabeller.vott.export import ExportError, backup_previous_export, export_vott_json
 from prolabeller.vott.ids import file_uri_to_path
 from prolabeller.vott.project import load_project
 
@@ -20,7 +20,7 @@ def test_file_uri_to_path_inverts_encoding():
 
 def test_export_json_layout(vott_project):
     project = load_project(vott_project)
-    out = export_vott_json(project, include_images=False)
+    out = export_vott_json(project, include_images=False).json_path
     assert out == vott_project / "vott-json-export" / "Synthetic-Case-export.json"
     data = read_json(out)
     assert list(data) == ["name", "securityToken", "videoSettings", "tags", "id",
@@ -39,7 +39,7 @@ def test_tagged_asset_without_metadata_file_exports_empty_regions(vott_project):
     project = load_project(vott_project)
     frame_id = next(a["id"] for a in project.data["assets"].values() if a.get("timestamp") == 1)
     project.data["assets"][frame_id]["state"] = 2
-    data = read_json(export_vott_json(project, include_images=False))
+    data = read_json(export_vott_json(project, include_images=False).json_path)
     assert data["assets"][frame_id]["regions"] == []
 
 
@@ -98,7 +98,7 @@ def test_golden_export_matches_vott(folder, copy_tree):
     reference = read_json(reference_json)
     work = copy_tree(folder)
     project = load_project(work)
-    out = export_vott_json(project, video_paths=_locate_videos(project))
+    out = export_vott_json(project, video_paths=_locate_videos(project)).json_path
     ours = read_json(out)
     assert out.name == reference_json.name
     assert {k: v for k, v in ours.items() if k != "assets"} == {k: v for k, v in reference.items() if k != "assets"}
@@ -115,3 +115,38 @@ def test_golden_export_matches_vott(folder, copy_tree):
         theirs = np.asarray(Image.open(reference_dir / name).convert("RGB"))
         assert mine.shape == theirs.shape
         assert _psnr(mine, theirs) > 40, name
+
+
+def test_existing_export_is_kept_not_overwritten(tmp_path, gray_video):
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    old = folder / "vott-json-export"
+    old.mkdir()
+    (old / "Synthetic-Case-export.json").write_text("original VoTT export")
+    (old / "gray ramp.mp4#t=2.jpg").write_bytes(b"original jpeg")
+    result = export_vott_json(load_project(folder))
+    [backup] = folder.glob("vott-json-export.previous-*")
+    assert result.previous == backup and result.count == 2
+    assert (backup / "Synthetic-Case-export.json").read_text() == "original VoTT export"
+    assert (backup / "gray ramp.mp4#t=2.jpg").read_bytes() == b"original jpeg"
+    assert read_json(old / "Synthetic-Case-export.json")["name"] == "Synthetic Case"
+
+
+def test_two_exports_in_a_row_keep_both_previous_versions(tmp_path, gray_video):
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    project = load_project(folder)
+    export_vott_json(project, include_images=False)
+    first = backup_previous_export(folder)
+    second_target = export_vott_json(project, include_images=False).json_path
+    assert first is not None and first.is_dir() and second_target.is_file()
+    assert backup_previous_export(folder) != first  # unique names, nothing ever replaced
+    assert len(list(folder.glob("vott-json-export.previous-*"))) == 2
+
+
+def test_failed_export_does_not_move_the_previous_one(vott_project):
+    old = vott_project / "vott-json-export"
+    old.mkdir()
+    (old / "keep.json").write_text("x")
+    with pytest.raises(ExportError):
+        export_vott_json(load_project(vott_project))  # video missing
+    assert (old / "keep.json").read_text() == "x"
+    assert not list(vott_project.glob("vott-json-export.previous-*"))

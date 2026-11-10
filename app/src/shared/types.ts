@@ -43,6 +43,7 @@ export interface ProjectSummary {
   name: string;
   folder: string;
   fps: number;
+  security_token: string | null; // name of the VoTT token that encrypts this project
   tags: Tag[];
   videos: VideoInfo[];
   frames: Record<string, FrameInfo[]>;
@@ -66,6 +67,8 @@ export interface EngineApi {
 
 export interface DialogsApi {
   openFolder(title: string): Promise<string | null>;
+  /** Pick a .vott file; resolves to the folder containing it. */
+  openProject(title: string): Promise<string | null>;
   openVideo(title: string): Promise<string | null>;
 }
 

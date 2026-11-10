@@ -2,11 +2,16 @@
 
 Writes ``<project folder>/vott-json-export/<name>-export.json`` and one JPEG per
 tagged frame. See docs/vott-format.md for every rule reproduced here.
+
+An existing export is never overwritten: it is renamed to
+``vott-json-export.previous-<timestamp>`` first (it may be the original VoTT export).
 """
 
 import copy
 import re
+from datetime import datetime
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..jsonio import write_json
@@ -20,6 +25,13 @@ _DROPPED_KEYS = ("sourceConnection", "targetConnection", "exportFormat")
 
 class ExportError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class ExportResult:
+    json_path: Path
+    count: int  # tagged frames exported
+    previous: Path | None  # where the export that was there before has been moved
 
 
 def tagged_metadata(project: VottProject) -> list[dict]:
@@ -42,31 +54,53 @@ def tagged_metadata(project: VottProject) -> list[dict]:
     return result
 
 
+def backup_previous_export(folder: Path) -> Path | None:
+    """Move an existing, non-empty export folder aside (never deletes). Returns the new name."""
+    out_dir = Path(folder) / EXPORT_DIR
+    if not out_dir.is_dir() or not any(out_dir.iterdir()):
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = out_dir.with_name(f"{EXPORT_DIR}.previous-{stamp}")
+    n = 2
+    while backup.exists():
+        backup = out_dir.with_name(f"{EXPORT_DIR}.previous-{stamp}-{n}")
+        n += 1
+    out_dir.rename(backup)
+    return backup
+
+
+def _video_files(assets: list[dict], video_paths: dict[str, Path]) -> dict[str, tuple[Path, list[dict]]]:
+    """Group frames by video and check every video is on disk *before* touching anything."""
+    groups: dict[str, tuple[Path, list[dict]]] = {}
+    for meta in assets:
+        parent = meta["asset"]["parent"]
+        if parent["id"] not in groups:
+            path = Path(video_paths.get(parent["id"]) or file_uri_to_path(parent["path"]))
+            if not path.is_file():
+                raise ExportError(f"video not found: {parent['name']} (expected at {path})")
+            groups[parent["id"]] = (path, [])
+        groups[parent["id"]][1].append(meta)
+    return groups
+
+
 def export_vott_json(
     project: VottProject,
     include_images: bool = True,
     video_paths: dict[str, Path] | None = None,
     reader_factory: Callable[[Path], FrameReader] = FrameReader,
-) -> Path:
+) -> ExportResult:
     """Export the project; ``video_paths`` overrides where a video (by asset id) is on disk."""
-    video_paths = video_paths or {}
     assets = tagged_metadata(project)
+    videos = _video_files(assets, video_paths or {}) if include_images else {}
+    previous = backup_previous_export(project.folder)
     out_dir = project.folder / EXPORT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True)
 
-    if include_images:
-        by_video: dict[str, list[dict]] = {}
-        for meta in assets:
-            by_video.setdefault(meta["asset"]["parent"]["id"], []).append(meta)
-        for video_id, metas in by_video.items():
-            parent = metas[0]["asset"]["parent"]
-            path = Path(video_paths.get(video_id) or file_uri_to_path(parent["path"]))
-            if not path.is_file():
-                raise ExportError(f"video not found: {parent['name']} (expected at {path})")
-            with reader_factory(path) as reader:
-                for meta in sorted(metas, key=lambda m: m["asset"]["timestamp"]):
-                    jpeg = encode_jpeg(reader.frame_at(meta["asset"]["timestamp"]))
-                    (out_dir / meta["asset"]["name"]).write_bytes(jpeg)
+    for path, metas in videos.values():
+        with reader_factory(path) as reader:
+            for meta in sorted(metas, key=lambda m: m["asset"]["timestamp"]):
+                jpeg = encode_jpeg(reader.frame_at(meta["asset"]["timestamp"]))
+                (out_dir / meta["asset"]["name"]).write_bytes(jpeg)
 
     export = {}
     for key, value in project.data.items():
@@ -75,4 +109,4 @@ def export_vott_json(
         export[key] = {m["asset"]["id"]: m for m in assets} if key == "assets" else value
     out = out_dir / f"{re.sub(r'\s', '-', project.name)}-export.json"
     write_json(out, export)
-    return out
+    return ExportResult(out, len(assets), previous)
