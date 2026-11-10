@@ -131,3 +131,24 @@ def test_apply_master_unknown_approach(tmp_path):
     project, _ = create_project("C", tmp_path / "s", tmp_path / "t", [])
     with pytest.raises(MasterError, match="approach"):
         apply_master(project, m, "retrosigmoid")
+
+
+def test_master_changes_is_a_dry_run(tmp_path):
+    from prolabeller.labels import master_changes
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
+    tags = [{"name": "FD", "color": "#000000"}]
+    assert master_changes(tags, m, "pterional") == {"added": ["ICA", "Su"], "recolored": ["FD"], "extra": []}
+    assert tags == [{"name": "FD", "color": "#000000"}]
+
+
+def test_updating_to_a_newer_master(tmp_path):
+    from prolabeller.labels import master_changes
+    v1 = read_master_xlsx(write_template(tmp_path / "v1.xlsx", ROWS))
+    v2_rows = [r for r in ROWS if r[1] != "Su"] + [("pterional", "Pi", "Pituitary stalk", "Other", "#123456", None)]
+    v2 = read_master_xlsx(write_template(tmp_path / "v2.xlsx", v2_rows))
+    project, _ = create_project("C", tmp_path / "s", tmp_path / "t", [])
+    apply_master(project, v1, "pterional")
+    assert master_changes(project.tags, v2, "pterional") == {"added": ["Pi"], "recolored": [], "extra": ["Su"]}
+    apply_master(project, v2, "pterional")
+    assert [t["name"] for t in project.tags] == ["FD", "ICA", "Su", "Pi"]  # Su dropped from the master: kept, flagged
+    assert master_changes(project.tags, v2, "pterional") == {"added": [], "recolored": [], "extra": ["Su"]}

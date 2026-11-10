@@ -3,6 +3,7 @@ import {
   STATE_TAGGED,
   type FrameInfo,
   type Master,
+  type MasterReport,
   type Point,
   type ProjectSummary,
   type Region,
@@ -17,7 +18,7 @@ import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeli
 import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
 import { FrameCanvas, type Tool } from "./FrameCanvas";
-import { ApproachDialog } from "./Labels";
+import { ApproachDialog, MasterUpdateDialog } from "./Labels";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
@@ -49,6 +50,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const [token, setToken] = useState<SecurityToken | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [approachAsked, setApproachAsked] = useState(false);
+  const [masterUpdate, setMasterUpdate] = useState<MasterReport | null>(null);
+  const masterChecked = useRef(false);
   const [keymaps, setKeymaps] = useState<Record<string, Keymap>>({});
   const [, setHistoryVersion] = useState(0);
   const history = useRef(new History());
@@ -238,20 +241,39 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     }
   }
 
-  async function chooseApproach(approach: string) {
+  async function chooseApproach(approach: string, note?: string) {
     setApproachAsked(true);
     try {
-      const r = await call<{ summary: ProjectSummary; report: { added: string[]; recolored: string[]; extra: string[] } }>(
-        "set_project_approach",
-        { approach, master },
-      );
+      const r = await call<{ summary: ProjectSummary; report: MasterReport }>("set_project_approach", { approach, master });
       setProject(r.summary);
       const extra = r.report.extra.length ? `\n⚠ Not in the master: ${r.report.extra.join(", ")}` : "";
-      setToast({ text: `${approach}: ${r.report.added.length} labels added, ${r.report.recolored.length} recoloured.${extra}` });
+      setToast({
+        text: note ?? `${approach}: ${r.report.added.length} labels added, ${r.report.recolored.length} recoloured.${extra}`,
+      });
     } catch (e) {
       handleError(e);
     }
   }
+
+  // The project was set up with an older label master than the one imported on this computer:
+  // offer to bring it up to date (only once per opening; never renames or removes tags).
+  useEffect(() => {
+    if (masterChecked.current || !master || !project.approach || !project.master) return;
+    if (project.master.version === master.version) return;
+    masterChecked.current = true;
+    const approach = project.approach;
+    if (!master.approaches[approach]) {
+      setToast({ text: `⚠ The label master on this computer has no "${approach}" approach: labels left as they are.`, error: true });
+      return;
+    }
+    call<MasterReport>("preview_master", { approach, master })
+      .then((r) => {
+        if (r.added.length || r.recolored.length) setMasterUpdate(r);
+        // Nothing changes in the project (e.g. only categories or keys changed): just record the new version.
+        else void chooseApproach(approach, `Label master updated to ${master.version}: no label changes in this project.`);
+      })
+      .catch(handleError);
+  }, [master, project.approach, project.master, handleError]);
 
   // ---- keyboard ------------------------------------------------------------------
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
@@ -460,6 +482,19 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
 
       {master && !project.approach && !approachAsked && (
         <ApproachDialog master={master} onChoose={chooseApproach} onSkip={() => setApproachAsked(true)} />
+      )}
+      {masterUpdate && master && project.master && project.approach && (
+        <MasterUpdateDialog
+          master={master}
+          from={project.master.version}
+          approach={project.approach}
+          report={masterUpdate}
+          onUpdate={() => {
+            setMasterUpdate(null);
+            void chooseApproach(project.approach!);
+          }}
+          onSkip={() => setMasterUpdate(null)}
+        />
       )}
       {showToken && token && <TokenNotice token={token} onClose={() => setShowToken(false)} />}
       {toast && (

@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from . import __version__
-from .labels import MasterError, apply_master, read_master_xlsx
+from .labels import MasterError, apply_master, master_changes, read_master_xlsx
 from .sidecar import Sidecar
 from .video.frames import FrameReader, encode_jpeg, probe
 from .vott.edit import set_frame_regions
@@ -135,6 +135,10 @@ class Session:
     def import_master(self, path: str) -> dict:
         return read_master_xlsx(Path(path))
 
+    def preview_master(self, approach: str, master: dict) -> dict:
+        """What set_project_approach would change, without changing anything (for the "master updated" prompt)."""
+        return master_changes(self._require_project().tags, master, approach)
+
     def set_project_approach(self, approach: str, master: dict) -> dict:
         report = self._apply_approach(approach, master)
         return {"summary": self.summary(), "report": report}
@@ -195,7 +199,7 @@ class Session:
 
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
-           "reload_project", "import_master", "set_project_approach", "set_frame_regions", "add_tag"}
+           "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag"}
 # Errors whose message is meant for the user as is (no exception class name in front).
 _USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, ValueError)
 

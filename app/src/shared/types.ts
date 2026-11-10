@@ -51,6 +51,13 @@ export interface ProjectSummary {
   frames: Record<string, FrameInfo[]>;
 }
 
+/** What applying a master to a project changes (from the engine's preview_master / set_project_approach). */
+export interface MasterReport {
+  added: string[]; // labels the project lacks
+  recolored: string[]; // labels whose colour changes to the master's
+  extra: string[]; // project tags not in the master: kept, flagged
+}
+
 export interface FrameImage {
   t: number;
   width: number;

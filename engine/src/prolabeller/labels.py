@@ -165,25 +165,35 @@ def convert_legacy_sheet(path: Path, approach: str) -> dict:
     return _finish({approach: tags}, path.name, path.stem)
 
 
+def master_changes(tags: list[dict], master: dict, approach: str) -> dict:
+    """What applying the approach's labels would change in ``tags`` (a project's tags); changes nothing.
+
+    ``added``: acronyms the project lacks; ``recolored``: acronyms whose colour differs from the master;
+    ``extra``: project tags that are not in the master (kept as they are, flagged in the app).
+    """
+    if approach not in master["approaches"]:
+        raise MasterError(f"approach {approach!r} not in the master ({', '.join(master['approaches'])})")
+    wanted = master["approaches"][approach]
+    by_name = {t["name"]: t for t in tags}
+    known = {t["acronym"] for t in wanted}
+    return {
+        "added": [t["acronym"] for t in wanted if t["acronym"] not in by_name],
+        "recolored": [t["acronym"] for t in wanted
+                      if t["acronym"] in by_name and by_name[t["acronym"]]["color"] != t["color"]],
+        "extra": [t["name"] for t in tags if t["name"] not in known],
+    }
+
+
 def apply_master(project: VottProject, master: dict, approach: str) -> dict:
     """Give the project the approach's labels: master colours on matching acronyms, missing ones added.
 
     Existing tags are never renamed or removed; tags not in the master are reported as ``extra``.
     Does not save: the caller saves the .vott (with the external-change guard).
     """
-    if approach not in master["approaches"]:
-        raise MasterError(f"approach {approach!r} not in the master ({', '.join(master['approaches'])})")
-    wanted = master["approaches"][approach]
-    by_name = {t["name"]: t for t in project.tags}
-    report = {"added": [], "recolored": [], "extra": []}
-    for t in wanted:
-        existing = by_name.get(t["acronym"])
-        if existing is None:
-            project.tags.append({"name": t["acronym"], "color": t["color"]})
-            report["added"].append(t["acronym"])
-        elif existing["color"] != t["color"]:
-            existing["color"] = t["color"]
-            report["recolored"].append(t["acronym"])
-    known = {t["acronym"] for t in wanted}
-    report["extra"] = [t["name"] for t in project.tags if t["name"] not in known]
+    report = master_changes(project.tags, master, approach)
+    wanted = {t["acronym"]: t for t in master["approaches"][approach]}
+    for t in project.tags:
+        if t["name"] in report["recolored"]:
+            t["color"] = wanted[t["name"]]["color"]
+    project.tags.extend({"name": a, "color": wanted[a]["color"]} for a in report["added"])
     return report

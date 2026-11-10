@@ -33,6 +33,10 @@ Non è (per ora) un prodotto distribuito ai centri esterni.
 - Creando un progetto si sceglie l'approccio → compaiono le sue etichette (preset).
 - Ricerca rapida, hover con nome esteso, colori fissi, preset modificabili.
 - Il master è gestito da una persona; il progetto registra la versione del master.
+- Aggiornamento del master: se apri un progetto impostato con una versione più vecchia del master importato,
+  ProLabeller mostra cosa cambierebbe (label nuove, colori) e chiede se aggiornare. Non rinomina e non rimuove
+  mai tag; le label uscite dal master restano, segnalate ⚠. Se non cambia nulla (es. solo categorie o tasti)
+  registra la nuova versione senza chiedere.
 - Tag aggiunti fuori master: consentiti per progetto ma **segnalati esplicitamente**.
 - Nell'export restano le sigle (`name`) come oggi.
 

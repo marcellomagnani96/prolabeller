@@ -140,6 +140,10 @@ def test_master_import_and_project_approach(engine, tmp_path, gray_video):
     assert list(master["approaches"]) == ["pterional", "endoscopic"]
     folder = build_vott_project(tmp_path / "t", gray_video)
     assert engine.call("open_project", folder=str(folder))["result"]["approach"] is None
+    preview = engine.call("preview_master", approach="pterional", master=master)["result"]
+    assert preview == {"added": ["Su"], "recolored": ["ICA"], "extra": []}
+    assert engine.call("open_project", folder=str(folder))["result"]["tags"] == [
+        {"name": "FD", "color": "#5db300"}, {"name": "ICA", "color": "#e81123"}]  # preview saves nothing
     r = engine.call("set_project_approach", approach="pterional", master=master)["result"]
     assert r["report"]["added"] == ["Su"] and r["report"]["recolored"] == ["ICA"]  # FD already has its colour
     assert r["summary"]["approach"] == "pterional" and r["summary"]["master"]["version"] == master["version"]

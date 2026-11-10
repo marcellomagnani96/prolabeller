@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Master } from "../../../shared/types";
+import type { Master, MasterReport } from "../../../shared/types";
 import { call } from "../engine";
 
 /** The "Labels" section: import the master once, browse it by approach. */
@@ -74,7 +74,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
           </table>
           <p className="hint">
             To change labels, edit the Excel file (columns: approach, acronym, full name, category, color, key) and import
-            it again. Each project records the master version it was labelled with. Keys are defaults: everyone can
+            it again. Each project records the master version it was labelled with; when you open a project set up with an older version, ProLabeller offers to update it. Keys are defaults: everyone can
             reassign them in the tag panel (right-click).
           </p>
         </>
@@ -114,6 +114,53 @@ export function ApproachDialog({
           <button onClick={onSkip}>Not now</button>
           <button className="primary" onClick={() => onChoose(approach)}>
             Use {approach}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The project was labelled with an older master: show what updating would change, and ask. */
+export function MasterUpdateDialog({
+  master,
+  from,
+  approach,
+  report,
+  onUpdate,
+  onSkip,
+}: {
+  master: Master;
+  from: string;
+  approach: string;
+  report: MasterReport;
+  onUpdate: () => void;
+  onSkip: () => void;
+}) {
+  const names = new Map(master.approaches[approach].map((t) => [t.acronym, t.name]));
+  const list = (acronyms: string[]) => acronyms.map((a) => (names.has(a) ? `${a} (${names.get(a)})` : a)).join(", ");
+  return (
+    <div className="modal-backdrop">
+      <div className="modal">
+        <h2>The label master has been updated</h2>
+        <p>
+          This project was set up with master version <code>{from}</code>; this computer has <code>{master.version}</code>{" "}
+          ({master.name}). Updating the project ({approach}) would:
+        </p>
+        <ul>
+          {report.added.length > 0 && (
+            <li>
+              add {report.added.length} label{report.added.length > 1 ? "s" : ""}: {list(report.added)}
+            </li>
+          )}
+          {report.recolored.length > 0 && <li>change the colour of: {list(report.recolored)}</li>}
+          {report.extra.length > 0 && <li>keep, flagged ⚠ as not in the master: {report.extra.join(", ")}</li>}
+        </ul>
+        <p className="hint">Tags are never renamed or removed, and existing regions are not touched.</p>
+        <div className="modal-buttons">
+          <button onClick={onSkip}>Not now</button>
+          <button className="primary" onClick={onUpdate}>
+            Update this project
           </button>
         </div>
       </div>
