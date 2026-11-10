@@ -1,0 +1,123 @@
+from pathlib import Path
+
+import openpyxl
+import pytest
+from openpyxl.styles import PatternFill
+
+from prolabeller.labels import (
+    MasterError,
+    apply_master,
+    convert_legacy_sheet,
+    read_master_xlsx,
+    write_master_xlsx,
+)
+from prolabeller.vott.project import create_project
+
+
+def write_template(path: Path, rows: list[tuple], header=("approach", "acronym", "full name", "category", "color")):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "labels"
+    ws.append(["AENEAS label master"])  # free text above the header is allowed
+    ws.append(list(header))
+    for r in rows:
+        ws.append(list(r))
+    wb.save(path)
+    return path
+
+
+ROWS = [
+    ("pterional", "FD", "Frontal dura", "target", "#5db300"),
+    ("pterional", "ICA", "Internal carotid artery", "target", None),
+    ("pterional", "Su", "Suction", "instrument", ""),
+    ("endoscopic", "ICA", "Internal carotid artery", "target", "#e81123"),
+]
+
+
+def test_read_template(tmp_path):
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
+    assert list(m["approaches"]) == ["pterional", "endoscopic"]
+    fd, ica, su = m["approaches"]["pterional"]
+    assert fd == {"acronym": "FD", "name": "Frontal dura", "category": "target", "color": "#5db300"}
+    assert ica["color"].startswith("#") and len(ica["color"]) == 7  # auto colour
+    assert su["category"] == "instrument"
+    assert m["source"] == "m.xlsx" and len(m["version"]) == 8
+
+
+def test_version_changes_only_with_content(tmp_path):
+    a = read_master_xlsx(write_template(tmp_path / "a.xlsx", ROWS))
+    b = read_master_xlsx(write_template(tmp_path / "b.xlsx", ROWS))
+    c = read_master_xlsx(write_template(tmp_path / "c.xlsx", ROWS[:-1]))
+    assert a["version"] == b["version"] != c["version"]
+
+
+def test_auto_colours_are_stable_and_distinct(tmp_path):
+    rows = [("p", f"T{i}", f"Tag {i}", "other", None) for i in range(12)]
+    m1 = read_master_xlsx(write_template(tmp_path / "a.xlsx", rows))
+    m2 = read_master_xlsx(write_template(tmp_path / "b.xlsx", rows))
+    colours = [t["color"] for t in m1["approaches"]["p"]]
+    assert colours == [t["color"] for t in m2["approaches"]["p"]]
+    assert len(set(colours)) == 12
+
+
+@pytest.mark.parametrize("rows,message", [
+    ([("p", "FD", "A", "target", None), ("p", "FD", "B", "target", None)], "duplicate"),
+    ([("p", "FD", "A", "structure", None)], "category"),
+    ([("p", "FD", "A", "target", "green")], "colour"),
+    ([("", "FD", "A", "target", None)], "approach"),
+])
+def test_validation_errors_name_the_row(tmp_path, rows, message):
+    with pytest.raises(MasterError, match=message) as e:
+        read_master_xlsx(write_template(tmp_path / "m.xlsx", rows))
+    assert "row" in str(e.value)
+
+
+def test_missing_columns(tmp_path):
+    with pytest.raises(MasterError, match="column"):
+        read_master_xlsx(write_template(tmp_path / "m.xlsx", [("p", "FD")], header=("approach", "acronym")))
+
+
+def test_write_then_read_roundtrip(tmp_path):
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
+    out = tmp_path / "out.xlsx"
+    write_master_xlsx(m, out)
+    again = read_master_xlsx(out)
+    assert again["approaches"] == m["approaches"] and again["version"] == m["version"]
+
+
+def test_convert_legacy_sheet_uses_cell_colours(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["PROTOCOLLO PTERIONALE"])
+    ws.append([1, "LABELLARE TUTTI I GIALLI"])
+    ws.append(["Acronimo", "Struttura"])
+    yellow = PatternFill("solid", fgColor="FFFFFF00")
+    other = PatternFill("solid", fgColor="FF9BC2E6")
+    for acr, name, fill in [("FD", "Frontal dura", yellow), ("Fo", "Forceps", other), ("AM", "Ala Minor", None)]:
+        ws.append([acr, name, None, None, None, "ignored column F"])
+        if fill:
+            ws.cell(ws.max_row, 1).fill = fill
+    path = tmp_path / "legacy.xlsx"
+    wb.save(path)
+    m = convert_legacy_sheet(path, approach="pterional")
+    assert [(t["acronym"], t["name"], t["category"]) for t in m["approaches"]["pterional"]] == [
+        ("FD", "Frontal dura", "target"), ("Fo", "Forceps", "instrument"), ("AM", "Ala Minor", "other")]
+
+
+def test_apply_master_recolours_adds_and_reports_extra(tmp_path):
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
+    project, _ = create_project("C", tmp_path / "s", tmp_path / "t", [],
+                                tags=[("FD", "#000000"), ("dura", "#111111")])
+    report = apply_master(project, m, "pterional")
+    names = [t["name"] for t in project.tags]
+    assert names == ["FD", "dura", "ICA", "Su"]  # existing first, never renamed or removed
+    assert project.tags[0]["color"] == "#5db300"
+    assert project.tags[1]["color"] == "#111111"  # not in the master: untouched
+    assert report == {"added": ["ICA", "Su"], "recolored": ["FD"], "extra": ["dura"]}
+
+
+def test_apply_master_unknown_approach(tmp_path):
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
+    project, _ = create_project("C", tmp_path / "s", tmp_path / "t", [])
+    with pytest.raises(MasterError, match="approach"):
+        apply_master(project, m, "retrosigmoid")
