@@ -20,6 +20,7 @@ const settings: SettingsApi = {
   rememberRelink: (folder, videoId, path) => ipcRenderer.invoke("settings:rememberRelink", folder, videoId, path),
   setAnnotator: (initials) => ipcRenderer.invoke("settings:setAnnotator", initials),
   setMaster: (master) => ipcRenderer.invoke("settings:setMaster", master),
+  setKeymap: (scope, keymap) => ipcRenderer.invoke("settings:setKeymap", scope, keymap),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);

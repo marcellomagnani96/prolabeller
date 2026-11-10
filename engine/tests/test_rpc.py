@@ -150,7 +150,7 @@ def test_master_import_and_project_approach(engine, tmp_path, gray_video):
 
 def test_bad_master_is_a_readable_error(engine, tmp_path):
     from test_labels import write_template
-    reply = engine.call("import_master", path=str(write_template(tmp_path / "m.xlsx", [("p", "FD", "A", "nope", None)])))
+    reply = engine.call("import_master", path=str(write_template(tmp_path / "m.xlsx", [("p", "FD", "A", "", None, None)])))
     assert "category" in reply["error"]["message"]
 
 

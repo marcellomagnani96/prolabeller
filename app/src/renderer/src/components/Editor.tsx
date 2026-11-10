@@ -11,6 +11,7 @@ import {
 import { ActivityMeter } from "../activity";
 import { call, EngineError } from "../engine";
 import { History, type Change } from "../history";
+import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
 import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeline";
 import { useFrame } from "../useFrame";
@@ -48,6 +49,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const [token, setToken] = useState<SecurityToken | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [approachAsked, setApproachAsked] = useState(false);
+  const [keymaps, setKeymaps] = useState<Record<string, Keymap>>({});
   const [, setHistoryVersion] = useState(0);
   const history = useRef(new History());
   const meter = useRef(new ActivityMeter());
@@ -56,7 +58,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
 
   useEffect(() => {
     // Tokens are known only for projects created with ProLabeller on this computer.
-    window.settings.get().then((s) => setToken(s.tokens.find((t) => t.name === project.security_token) ?? null));
+    window.settings.get().then((s) => {
+      setToken(s.tokens.find((t) => t.name === project.security_token) ?? null);
+      setKeymaps(s.keymaps ?? {});
+    });
   }, [project.security_token]);
 
   useEffect(() => {
@@ -85,11 +90,20 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? [];
 
   const masterTags = master && project.approach ? master.approaches[project.approach] ?? null : null;
-  const hotkeys = useMemo(() => {
-    const names = new Set(project.tags.map((t) => t.name));
-    const targets = (masterTags ?? []).filter((t) => t.category === "target" && names.has(t.acronym)).map((t) => t.acronym);
-    return (targets.length ? targets : project.tags.map((t) => t.name)).slice(0, 9);
-  }, [masterTags, project.tags]);
+  // Personal shortcuts are per approach (or per project folder when it has none).
+  const keyScope = project.approach ?? `project:${project.folder}`;
+  const tagNames = useMemo(() => project.tags.map((t) => t.name), [project.tags]);
+  const defaults = useMemo(() => defaultKeymap(masterTags, tagNames), [masterTags, tagNames]);
+  const hotkeys = useMemo(() => resolveHotkeys(defaults, keymaps[keyScope], tagNames), [defaults, keymaps, keyScope, tagNames]);
+  const assignTagKey = useCallback(
+    (key: string, name: string) => {
+      const next = assignKey(keymaps[keyScope] ?? defaults, key, name);
+      setKeymaps((k) => ({ ...k, [keyScope]: next }));
+      void window.settings.setKeymap(keyScope, next);
+      setHint(key === "0" ? `${name}: no key` : `${name} is now on key ${key}`);
+    },
+    [keymaps, keyScope, defaults],
+  );
 
   const { frame, error } = useFrame(video?.exists ? videoId : null, t, total > 0);
 
@@ -441,6 +455,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         hotkeys={hotkeys}
         onPick={pickTag}
         onAdd={addTag}
+        onAssignKey={assignTagKey}
       />
 
       {master && !project.approach && !approachAsked && (

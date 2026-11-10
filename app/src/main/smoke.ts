@@ -109,6 +109,16 @@ async function editScenario(win: BrowserWindow, dir: string) {
   key(win, "Z", ["meta"]); // undo the vertex move
   await wait(900);
   await shot(win, dir, "6-undone");
+
+  // right-click "Su" in the tag panel and give it key 2
+  await win.webContents.executeJavaScript(
+    `[...document.querySelectorAll(".tag")].find(t => t.querySelector(".tag-name")?.textContent.trim() === "Su")` +
+      `?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }))`,
+  );
+  await wait(300);
+  key(win, "2");
+  await wait(600);
+  await shot(win, dir, "7-key-assigned");
 }
 
 export async function runSmoke(win: BrowserWindow, dir: string) {

@@ -2,15 +2,17 @@
 
 Template (sheet ``labels``, header row anywhere, free text above it allowed):
 
-    approach | acronym | full name | category | color
-    pterional | FD | Frontal dura | target | #5db300
+    approach | acronym | full name | category | color | key
+    pterional | FD | Frontal dura | Dura | #5db300 | 1
 
-- ``category``: ``target`` (anatomy to label), ``instrument`` or ``other``.
+- ``category``: free text (Vessels, Dura, Bones, Brain, Instruments...); ProLabeller shows one
+  group per category, in the order they first appear. Not used by VoTT or the export.
 - ``color`` optional (``#rrggbb``); empty -> a fixed colour from a palette.
+- ``key`` optional (1-9): default keyboard shortcut; each user can reassign keys in the app.
 - The acronym is what goes into VoTT/the export (the model's class name).
 
 The master is kept as a plain dict:
-``{"name", "source", "version", "approaches": {approach: [{acronym, name, category, color}]}}``
+``{"name", "source", "version", "approaches": {approach: [{acronym, name, category, color, key}]}}``
 where ``version`` is a hash of the content, so a project can record which master it used.
 """
 
@@ -24,8 +26,8 @@ from openpyxl.styles import Font, PatternFill
 
 from .vott.project import VottProject
 
-CATEGORIES = ("target", "instrument", "other")
-COLUMNS = ("approach", "acronym", "full name", "category", "color")
+COLUMNS = ("approach", "acronym", "full name", "category", "color", "key")
+OPTIONAL_COLUMNS = ("color", "key")
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 # Distinct colours that stay readable on surgical images (no pure reds/pinks first).
 PALETTE = [
@@ -66,7 +68,7 @@ def read_master_xlsx(path: Path) -> dict:
     if header_idx is None:
         raise MasterError("no header row with an 'acronym' column")
     header = [_cell(c).lower() for c in rows[header_idx]]
-    missing = [c for c in COLUMNS if c != "color" and c not in header]
+    missing = [c for c in COLUMNS if c not in OPTIONAL_COLUMNS and c not in header]
     if missing:
         raise MasterError(f"missing column(s): {', '.join(missing)}")
     col = {c: header.index(c) for c in COLUMNS if c in header}
@@ -77,18 +79,28 @@ def read_master_xlsx(path: Path) -> dict:
         acronym = get("acronym")
         if not acronym:
             continue
-        approach, category, color = get("approach"), get("category").lower(), get("color")
+        approach, category, color, key_text = get("approach"), get("category"), get("color"), get("key")
         if not approach:
             raise MasterError(f"row {i}: missing approach for {acronym}")
-        if category not in CATEGORIES:
-            raise MasterError(f"row {i}: category {category!r} must be one of {', '.join(CATEGORIES)}")
+        if not category:
+            raise MasterError(f"row {i}: missing category for {acronym}")
         if color and not _HEX.match(color):
             raise MasterError(f"row {i}: colour {color!r} must look like #5db300")
+        key = None
+        if key_text:
+            try:
+                key = int(float(key_text))
+            except ValueError:
+                key = 0
+            if not 1 <= key <= 9:
+                raise MasterError(f"row {i}: key {key_text!r} must be a number from 1 to 9")
         tags = approaches.setdefault(approach, [])
         if any(t["acronym"] == acronym for t in tags):
             raise MasterError(f"row {i}: duplicate acronym {acronym!r} in approach {approach!r}")
+        if key and any(t["key"] == key for t in tags):
+            raise MasterError(f"row {i}: key {key} already used in approach {approach!r}")
         tags.append({"acronym": acronym, "name": get("full name") or acronym, "category": category,
-                     "color": color.lower() if color else ""})
+                     "color": color.lower() if color else "", "key": key})
     if not approaches:
         raise MasterError("the master contains no labels")
     return _finish(approaches, path.name, path.stem)
@@ -103,9 +115,9 @@ def write_master_xlsx(master: dict, path: Path) -> None:
         c.font = Font(bold=True)
     for approach, tags in master["approaches"].items():
         for t in tags:
-            ws.append([approach, t["acronym"], t["name"], t["category"], t["color"]])
+            ws.append([approach, t["acronym"], t["name"], t["category"], t["color"], t.get("key")])
             ws.cell(ws.max_row, 5).fill = PatternFill("solid", fgColor="FF" + t["color"].lstrip("#").upper())
-    for letter, width in zip("ABCDE", (14, 10, 44, 12, 10)):
+    for letter, width in zip("ABCDEF", (14, 10, 44, 14, 10, 6)):
         ws.column_dimensions[letter].width = width
     help_ws = wb.create_sheet("how to edit")
     for line in [
@@ -113,8 +125,9 @@ def write_master_xlsx(master: dict, path: Path) -> None:
         "approach - e.g. pterional, endoscopic, retrosigmoid",
         "acronym - what is written in VoTT and in the export (the class name of the model). Never rename it lightly.",
         "full name - shown when hovering the tag in ProLabeller",
-        "category - target (anatomy), instrument or other",
+        "category - free text, e.g. Vessels, Nerves, Dura, Bones, Brain, Instruments, Other (one group each in ProLabeller)",
         "color - optional, #rrggbb. Empty = automatic.",
+        "key - optional, 1 to 9: default keyboard shortcut (each user can reassign keys in ProLabeller)",
     ]:
         help_ws.append([line])
     help_ws.column_dimensions["A"].width = 110
@@ -122,7 +135,7 @@ def write_master_xlsx(master: dict, path: Path) -> None:
 
 
 def convert_legacy_sheet(path: Path, approach: str) -> dict:
-    """Read the old free-form sheet (columns A=acronym, B=name; yellow = target, other fill = instrument)."""
+    """Read the old free-form sheet (A=acronym, B=name; yellow -> "Targets" with keys 1..9, other fill -> "Instruments")."""
     path = Path(path)
     ws = openpyxl.load_workbook(path).worksheets[0]
     tags, started = [], False
@@ -136,13 +149,17 @@ def convert_legacy_sheet(path: Path, approach: str) -> dict:
             continue
         fill = a.fill
         rgb = fill.fgColor.rgb if fill.fill_type and fill.fgColor.type == "rgb" else None
+        key = None
         if rgb and rgb.upper().endswith("FFFF00"):
-            category = "target"
+            category = "Targets"
+            used = [t["key"] for t in tags if t["key"]]
+            key = len(used) + 1 if len(used) < 9 else None
         elif fill.fill_type:
-            category = "instrument"
+            category = "Instruments"
         else:
-            category = "other"
-        tags.append({"acronym": acronym, "name": _cell(b.value) or acronym, "category": category, "color": ""})
+            category = "Other"
+        tags.append({"acronym": acronym, "name": _cell(b.value) or acronym, "category": category, "color": "",
+                     "key": key})
     if not tags:
         raise MasterError("no 'Acronimo' header followed by labels found")
     return _finish({approach: tags}, path.name, path.stem)

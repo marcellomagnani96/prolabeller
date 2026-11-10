@@ -73,8 +73,9 @@ export interface EngineApi {
 export interface MasterTag {
   acronym: string;
   name: string;
-  category: "target" | "instrument" | "other";
+  category: string; // free text from the master (Vessels, Dura, Instruments...)
   color: string;
+  key: number | null; // default shortcut 1-9
 }
 
 export interface Master {
@@ -99,6 +100,7 @@ export interface SettingsApi {
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
   setAnnotator(initials: string): Promise<void>;
   setMaster(master: Master): Promise<void>;
+  setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
 }
 
 export interface AppSettings {
@@ -107,5 +109,6 @@ export interface AppSettings {
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
   annotator: string | null; // initials of the person using this computer
   master: Master | null; // label master imported on this computer
+  keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
 }

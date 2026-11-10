@@ -12,7 +12,7 @@ function file(): string {
 }
 
 export function loadSettings(): AppSettings {
-  const empty: AppSettings = { recentProjects: [], tokens: [], relinks: {}, annotator: null, master: null };
+  const empty: AppSettings = { recentProjects: [], tokens: [], relinks: {}, annotator: null, master: null, keymaps: {} };
   if (!existsSync(file())) return empty;
   try {
     return { ...empty, ...JSON.parse(readFileSync(file(), "utf8")) };
@@ -54,5 +54,11 @@ export function setAnnotator(initials: string): void {
 export function setMaster(master: Master): void {
   const s = loadSettings();
   s.master = master;
+  save(s);
+}
+
+export function setKeymap(scope: string, keymap: Record<string, string>): void {
+  const s = loadSettings();
+  s.keymaps = { ...s.keymaps, [scope]: keymap };
   save(s);
 }

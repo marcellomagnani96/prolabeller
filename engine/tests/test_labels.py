@@ -14,7 +14,7 @@ from prolabeller.labels import (
 from prolabeller.vott.project import create_project
 
 
-def write_template(path: Path, rows: list[tuple], header=("approach", "acronym", "full name", "category", "color")):
+def write_template(path: Path, rows: list[tuple], header=("approach", "acronym", "full name", "category", "color", "key")):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "labels"
@@ -27,10 +27,10 @@ def write_template(path: Path, rows: list[tuple], header=("approach", "acronym",
 
 
 ROWS = [
-    ("pterional", "FD", "Frontal dura", "target", "#5db300"),
-    ("pterional", "ICA", "Internal carotid artery", "target", None),
-    ("pterional", "Su", "Suction", "instrument", ""),
-    ("endoscopic", "ICA", "Internal carotid artery", "target", "#e81123"),
+    ("pterional", "FD", "Frontal dura", "Dura", "#5db300", 1),
+    ("pterional", "ICA", "Internal carotid artery", "Vessels", None, 2),
+    ("pterional", "Su", "Suction", "Instruments", "", None),
+    ("endoscopic", "ICA", "Internal carotid artery", "Vessels", "#e81123", None),
 ]
 
 
@@ -38,9 +38,10 @@ def test_read_template(tmp_path):
     m = read_master_xlsx(write_template(tmp_path / "m.xlsx", ROWS))
     assert list(m["approaches"]) == ["pterional", "endoscopic"]
     fd, ica, su = m["approaches"]["pterional"]
-    assert fd == {"acronym": "FD", "name": "Frontal dura", "category": "target", "color": "#5db300"}
+    assert fd == {"acronym": "FD", "name": "Frontal dura", "category": "Dura", "color": "#5db300", "key": 1}
     assert ica["color"].startswith("#") and len(ica["color"]) == 7  # auto colour
-    assert su["category"] == "instrument"
+    assert ica["key"] == 2 and su["key"] is None
+    assert su["category"] == "Instruments"  # free text, kept as written
     assert m["source"] == "m.xlsx" and len(m["version"]) == 8
 
 
@@ -52,7 +53,7 @@ def test_version_changes_only_with_content(tmp_path):
 
 
 def test_auto_colours_are_stable_and_distinct(tmp_path):
-    rows = [("p", f"T{i}", f"Tag {i}", "other", None) for i in range(12)]
+    rows = [("p", f"T{i}", f"Tag {i}", "Other", None, None) for i in range(12)]
     m1 = read_master_xlsx(write_template(tmp_path / "a.xlsx", rows))
     m2 = read_master_xlsx(write_template(tmp_path / "b.xlsx", rows))
     colours = [t["color"] for t in m1["approaches"]["p"]]
@@ -61,10 +62,13 @@ def test_auto_colours_are_stable_and_distinct(tmp_path):
 
 
 @pytest.mark.parametrize("rows,message", [
-    ([("p", "FD", "A", "target", None), ("p", "FD", "B", "target", None)], "duplicate"),
-    ([("p", "FD", "A", "structure", None)], "category"),
-    ([("p", "FD", "A", "target", "green")], "colour"),
-    ([("", "FD", "A", "target", None)], "approach"),
+    ([("p", "FD", "A", "Dura", None, None), ("p", "FD", "B", "Dura", None, None)], "duplicate"),
+    ([("p", "FD", "A", "", None, None)], "category"),
+    ([("p", "FD", "A", "Dura", "green", None)], "colour"),
+    ([("", "FD", "A", "Dura", None, None)], "approach"),
+    ([("p", "FD", "A", "Dura", None, 12)], "key"),
+    ([("p", "FD", "A", "Dura", None, "x")], "key"),
+    ([("p", "FD", "A", "Dura", None, 3), ("p", "TD", "B", "Dura", None, 3)], "key 3"),
 ])
 def test_validation_errors_name_the_row(tmp_path, rows, message):
     with pytest.raises(MasterError, match=message) as e:
@@ -75,6 +79,12 @@ def test_validation_errors_name_the_row(tmp_path, rows, message):
 def test_missing_columns(tmp_path):
     with pytest.raises(MasterError, match="column"):
         read_master_xlsx(write_template(tmp_path / "m.xlsx", [("p", "FD")], header=("approach", "acronym")))
+
+
+def test_key_and_color_columns_are_optional(tmp_path):
+    m = read_master_xlsx(write_template(tmp_path / "m.xlsx", [("p", "FD", "Frontal dura", "Dura")],
+                                        header=("approach", "acronym", "full name", "category")))
+    assert m["approaches"]["p"][0]["key"] is None and m["approaches"]["p"][0]["color"]
 
 
 def test_write_then_read_roundtrip(tmp_path):
@@ -100,8 +110,8 @@ def test_convert_legacy_sheet_uses_cell_colours(tmp_path):
     path = tmp_path / "legacy.xlsx"
     wb.save(path)
     m = convert_legacy_sheet(path, approach="pterional")
-    assert [(t["acronym"], t["name"], t["category"]) for t in m["approaches"]["pterional"]] == [
-        ("FD", "Frontal dura", "target"), ("Fo", "Forceps", "instrument"), ("AM", "Ala Minor", "other")]
+    assert [(t["acronym"], t["name"], t["category"], t["key"]) for t in m["approaches"]["pterional"]] == [
+        ("FD", "Frontal dura", "Targets", 1), ("Fo", "Forceps", "Instruments", None), ("AM", "Ala Minor", "Other", None)]
 
 
 def test_apply_master_recolours_adds_and_reports_extra(tmp_path):

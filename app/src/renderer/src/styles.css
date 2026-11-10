@@ -154,6 +154,5 @@ button.icon { font-size: 17px; line-height: 1; padding: 3px 10px; }
 .label-table { width: 100%; border-collapse: collapse; }
 .label-table td, .label-table th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .label-table th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
-.cat.target { color: var(--ok); }
-.cat.instrument { color: #79c0ff; }
-.cat.other { color: var(--muted); }
+.assigning { font-size: 10px; color: var(--accent); }
+kbd { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }

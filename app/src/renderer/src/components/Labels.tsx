@@ -2,8 +2,6 @@ import { useState } from "react";
 import type { Master } from "../../../shared/types";
 import { call } from "../engine";
 
-const CATEGORY_TITLE = { target: "anatomy", instrument: "instrument", other: "other" } as const;
-
 /** The "Labels" section: import the master once, browse it by approach. */
 export function Labels({ master, onMaster, onBack }: { master: Master | null; onMaster: (m: Master) => void; onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +53,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
                 <th>Acronym</th>
                 <th>Full name</th>
                 <th>Category</th>
+                <th>Key</th>
               </tr>
             </thead>
             <tbody>
@@ -67,14 +66,16 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
                     <b>{t.acronym}</b>
                   </td>
                   <td>{t.name}</td>
-                  <td className={`cat ${t.category}`}>{CATEGORY_TITLE[t.category]}</td>
+                  <td>{t.category}</td>
+                  <td>{t.key ? <kbd>{t.key}</kbd> : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="hint">
-            To change labels, edit the Excel file (columns: approach, acronym, full name, category, color) and import it
-            again. Each project records the master version it was labelled with.
+            To change labels, edit the Excel file (columns: approach, acronym, full name, category, color, key) and import
+            it again. Each project records the master version it was labelled with. Keys are defaults: everyone can
+            reassign them in the tag panel (right-click).
           </p>
         </>
       )}
