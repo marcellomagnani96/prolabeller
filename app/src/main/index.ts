@@ -1,9 +1,9 @@
 import { dirname, join } from "node:path";
 import { BrowserWindow, app, dialog, ipcMain } from "electron";
-import type { SecurityToken } from "../shared/types";
+import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
-import { loadSettings, rememberProject, rememberRelink, rememberToken } from "./settings";
+import { loadSettings, rememberProject, rememberRelink, rememberToken, setAnnotator, setMaster } from "./settings";
 import { runSmoke } from "./smoke";
 
 let engine: EngineClient;
@@ -31,7 +31,14 @@ function createWindow(): void {
 }
 
 function registerIpc(): void {
-  ipcMain.handle("engine:call", (_e, method: string, params: Record<string, unknown>) => engine.call(method, params));
+  ipcMain.handle("engine:call", async (_e, method: string, params: Record<string, unknown>): Promise<EngineReply> => {
+    try {
+      return { ok: true, result: await engine.call(method, params) };
+    } catch (err) {
+      const e = err as Error & { code?: string };
+      return { ok: false, message: e.message, code: e.code };
+    }
+  });
 
   ipcMain.handle("dialog:openFolder", async (_e, title: string) => {
     const r = await dialog.showOpenDialog(win!, { title, properties: ["openDirectory", "createDirectory"] });
@@ -45,6 +52,14 @@ function registerIpc(): void {
     });
     return r.canceled ? null : dirname(r.filePaths[0]);
   });
+  ipcMain.handle("dialog:openSpreadsheet", async (_e, title: string) => {
+    const r = await dialog.showOpenDialog(win!, {
+      title,
+      properties: ["openFile"],
+      filters: [{ name: "Excel", extensions: ["xlsx"] }],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
   ipcMain.handle("dialog:openVideo", async (_e, title: string) => {
     const r = await dialog.showOpenDialog(win!, {
       title,
@@ -57,10 +72,15 @@ function registerIpc(): void {
   ipcMain.handle("settings:get", () => ({ ...loadSettings(), autoOpen: process.env.PROLABELLER_OPEN ?? null }));
   ipcMain.handle("settings:rememberProject", (_e, folder: string, name: string) => rememberProject(folder, name));
   ipcMain.handle("settings:rememberToken", (_e, token: SecurityToken) => rememberToken(token));
+  ipcMain.handle("settings:setAnnotator", (_e, initials: string) => setAnnotator(initials));
+  ipcMain.handle("settings:setMaster", (_e, master: Master) => setMaster(master));
   ipcMain.handle("settings:rememberRelink", (_e, folder: string, videoId: string, path: string) =>
     rememberRelink(folder, videoId, path),
   );
 }
+
+// Dev/test runs can keep their settings separate from the real ones.
+if (process.env.PROLABELLER_USER_DATA) app.setPath("userData", process.env.PROLABELLER_USER_DATA);
 
 app.whenReady().then(() => {
   engine = startEngine((code) => {

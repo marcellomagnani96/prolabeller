@@ -44,6 +44,8 @@ export interface ProjectSummary {
   folder: string;
   fps: number;
   security_token: string | null; // name of the VoTT token that encrypts this project
+  approach: string | null; // surgical approach (from the ProLabeller sidecar)
+  master: { name: string; version: string; source?: string } | null; // master applied to this project
   tags: Tag[];
   videos: VideoInfo[];
   frames: Record<string, FrameInfo[]>;
@@ -61,8 +63,25 @@ export interface SecurityToken {
   key: string;
 }
 
+/** Errors cross the IPC boundary as data (Electron would drop the `code`). */
+export type EngineReply = { ok: true; result: unknown } | { ok: false; message: string; code?: string };
+
 export interface EngineApi {
-  call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
+  call(method: string, params?: Record<string, unknown>): Promise<EngineReply>;
+}
+
+export interface MasterTag {
+  acronym: string;
+  name: string;
+  category: "target" | "instrument" | "other";
+  color: string;
+}
+
+export interface Master {
+  name: string;
+  source: string;
+  version: string;
+  approaches: Record<string, MasterTag[]>;
 }
 
 export interface DialogsApi {
@@ -70,6 +89,7 @@ export interface DialogsApi {
   /** Pick a .vott file; resolves to the folder containing it. */
   openProject(title: string): Promise<string | null>;
   openVideo(title: string): Promise<string | null>;
+  openSpreadsheet(title: string): Promise<string | null>;
 }
 
 export interface SettingsApi {
@@ -77,11 +97,15 @@ export interface SettingsApi {
   rememberProject(folder: string, name: string): Promise<void>;
   rememberToken(token: SecurityToken): Promise<void>;
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
+  setAnnotator(initials: string): Promise<void>;
+  setMaster(master: Master): Promise<void>;
 }
 
 export interface AppSettings {
   recentProjects: { folder: string; name: string }[];
   tokens: SecurityToken[];
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
+  annotator: string | null; // initials of the person using this computer
+  master: Master | null; // label master imported on this computer
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
 }

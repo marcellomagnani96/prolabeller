@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
-import type { AppSettings, SecurityToken } from "../shared/types";
+import type { AppSettings, Master, SecurityToken } from "../shared/types";
 
 const MAX_RECENT = 10;
 
@@ -12,7 +12,7 @@ function file(): string {
 }
 
 export function loadSettings(): AppSettings {
-  const empty: AppSettings = { recentProjects: [], tokens: [], relinks: {} };
+  const empty: AppSettings = { recentProjects: [], tokens: [], relinks: {}, annotator: null, master: null };
   if (!existsSync(file())) return empty;
   try {
     return { ...empty, ...JSON.parse(readFileSync(file(), "utf8")) };
@@ -42,5 +42,17 @@ export function rememberToken(token: SecurityToken): void {
 export function rememberRelink(projectFolder: string, videoId: string, path: string): void {
   const s = loadSettings();
   s.relinks[projectFolder] = { ...(s.relinks[projectFolder] ?? {}), [videoId]: path };
+  save(s);
+}
+
+export function setAnnotator(initials: string): void {
+  const s = loadSettings();
+  s.annotator = initials.trim().toUpperCase();
+  save(s);
+}
+
+export function setMaster(master: Master): void {
+  const s = loadSettings();
+  s.master = master;
   save(s);
 }

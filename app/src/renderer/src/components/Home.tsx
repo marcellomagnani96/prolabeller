@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import type { AppSettings, ProjectSummary, SecurityToken } from "../../../shared/types";
+import type { AppSettings, Master, ProjectSummary, SecurityToken } from "../../../shared/types";
+import { call } from "../engine";
 
 interface Props {
+  master: Master | null;
+  annotator: string;
   onOpened: (summary: ProjectSummary) => void;
   onCreated: (summary: ProjectSummary, token: SecurityToken) => void;
+  onLabels: () => void;
 }
 
-export function Home({ onOpened, onCreated }: Props) {
+export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props) {
   const [recent, setRecent] = useState<AppSettings["recentProjects"]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +29,7 @@ export function Home({ onOpened, onCreated }: Props) {
     setBusy(true);
     setError(null);
     try {
-      onOpened(await window.engine.call<ProjectSummary>("open_project", { folder }));
+      onOpened(await call<ProjectSummary>("open_project", { folder }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -36,7 +40,9 @@ export function Home({ onOpened, onCreated }: Props) {
   return (
     <div className="home">
       <h1>ProLabeller</h1>
-      <p className="subtitle">VoTT-compatible labelling for intraoperative video</p>
+      <p className="subtitle">
+        VoTT-compatible labelling for intraoperative video · labelling as <b>{annotator}</b>
+      </p>
       <div className="home-actions">
         <button className="big" disabled={busy} onClick={() => setCreating(true)}>
           New project
@@ -45,6 +51,10 @@ export function Home({ onOpened, onCreated }: Props) {
         <button className="big" disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))}>
           Open project
           <span>select its .vott file</span>
+        </button>
+        <button className="big" onClick={onLabels}>
+          Labels
+          <span>{master ? `${master.name} · ${Object.keys(master.approaches).join(", ")}` : "import the label master"}</span>
         </button>
       </div>
       {error && <div className="error">{error}</div>}
@@ -59,21 +69,25 @@ export function Home({ onOpened, onCreated }: Props) {
           ))}
         </div>
       )}
-      {creating && <NewProjectDialog onCancel={() => setCreating(false)} onCreated={onCreated} />}
+      {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>
   );
 }
 
 function NewProjectDialog({
+  master,
   onCancel,
   onCreated,
 }: {
+  master: Master | null;
   onCancel: () => void;
   onCreated: (summary: ProjectSummary, token: SecurityToken) => void;
 }) {
   const [name, setName] = useState("");
   const [source, setSource] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
+  const approaches = master ? Object.keys(master.approaches) : [];
+  const [approach, setApproach] = useState<string>(approaches[0] ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -81,10 +95,11 @@ function NewProjectDialog({
     setBusy(true);
     setError(null);
     try {
-      const r = await window.engine.call<{ summary: ProjectSummary; token: SecurityToken }>("create_project", {
+      const r = await call<{ summary: ProjectSummary; token: SecurityToken }>("create_project", {
         name: name.trim(),
         source_dir: source,
         target_dir: target,
+        ...(approach ? { approach, master } : {}),
       });
       onCreated(r.summary, r.token);
     } catch (e) {
@@ -118,6 +133,20 @@ function NewProjectDialog({
               Choose…
             </button>
           </div>
+        </label>
+        <label>
+          Surgical approach
+          {master ? (
+            <select value={approach} onChange={(e) => setApproach(e.target.value)}>
+              {approaches.map((a) => (
+                <option key={a} value={a}>
+                  {a} ({master.approaches[a].length} labels)
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="hint">No label master imported (Home → Labels): the project starts without tags.</span>
+          )}
         </label>
         <p className="hint">All videos in the source folder become clips of the project. Frame extraction rate: 15 fps.</p>
         {error && <div className="error">{error}</div>}

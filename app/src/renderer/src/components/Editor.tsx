@@ -1,91 +1,300 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { STATE_TAGGED, type FrameInfo, type ProjectSummary, type SecurityToken } from "../../../shared/types";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  STATE_TAGGED,
+  type FrameInfo,
+  type Master,
+  type Point,
+  type ProjectSummary,
+  type Region,
+  type SecurityToken,
+} from "../../../shared/types";
+import { ActivityMeter } from "../activity";
+import { call, EngineError } from "../engine";
+import { History, type Change } from "../history";
+import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
 import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeline";
 import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
-import { TokenNotice } from "./TokenNotice";
-import { FrameView } from "./FrameView";
+import { FrameCanvas, type Tool } from "./FrameCanvas";
+import { ApproachDialog } from "./Labels";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
+import { TokenNotice } from "./TokenNotice";
 
 interface Props {
   project: ProjectSummary;
-  onChange: (p: ProjectSummary) => void;
+  setProject: Dispatch<SetStateAction<ProjectSummary | null>>;
+  master: Master | null;
+  annotator: string;
   onClose: () => void;
 }
 
-export function Editor({ project, onChange, onClose }: Props) {
+type Provenance = Record<string, { tool: string; copied_from?: string }>;
+
+const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "#4f6bed", "#e3008c", "#00b294"];
+
+export function Editor({ project, setProject, master, annotator, onClose }: Props) {
   const [videoId, setVideoId] = useState<string>(project.videos[0]?.id ?? "");
   const [index, setIndex] = useState(0);
   const [showRegions, setShowRegions] = useState(true);
+  const [tool, setTool] = useState<Tool>("select");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [overlay, setOverlay] = useState<{ key: string; regions: Region[] } | null>(null); // unsaved edit
+  const [conflict, setConflict] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [token, setToken] = useState<SecurityToken | null>(null);
   const [showToken, setShowToken] = useState(false);
+  const [approachAsked, setApproachAsked] = useState(false);
+  const [, setHistoryVersion] = useState(0);
+  const history = useRef(new History());
+  const meter = useRef(new ActivityMeter());
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // Tokens are known only for projects created with ProLabeller on this computer.
     window.settings.get().then((s) => setToken(s.tokens.find((t) => t.name === project.security_token) ?? null));
   }, [project.security_token]);
 
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(null), 3500);
+    return () => clearTimeout(timer);
+  }, [hint]);
+
   const video = project.videos.find((v) => v.id === videoId) ?? null;
   const fps = project.fps;
   const total = video?.duration ? frameCount(video.duration, fps) : 0;
   const t = indexToTime(index, fps);
+  const frameKey = `${videoId}@${t}`;
+  const clipFrames = project.frames[videoId] ?? [];
 
   const framesByIndex = useMemo(() => {
     const m = new Map<number, FrameInfo>();
-    for (const f of project.frames[videoId] ?? []) m.set(timeToIndex(f.timestamp, fps), f);
+    for (const f of clipFrames) m.set(timeToIndex(f.timestamp, fps), f);
     return m;
-  }, [project, videoId, fps]);
+  }, [clipFrames, fps]);
   const taggedIndexes = useMemo(
     () => [...framesByIndex.entries()].filter(([, f]) => f.state === STATE_TAGGED).map(([i]) => i).sort((a, b) => a - b),
     [framesByIndex],
   );
   const current = framesByIndex.get(index) ?? null;
+  const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? [];
+
+  const masterTags = master && project.approach ? master.approaches[project.approach] ?? null : null;
+  const hotkeys = useMemo(() => {
+    const names = new Set(project.tags.map((t) => t.name));
+    const targets = (masterTags ?? []).filter((t) => t.category === "target" && names.has(t.acronym)).map((t) => t.acronym);
+    return (targets.length ? targets : project.tags.map((t) => t.name)).slice(0, 9);
+  }, [masterTags, project.tags]);
 
   const { frame, error } = useFrame(video?.exists ? videoId : null, t, total > 0);
 
-  const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
+  useEffect(() => setSelectedId(null), [frameKey]);
 
-  const selectVideo = useCallback((id: string) => {
-    setVideoId(id);
-    setIndex(0);
+  // ---- saving ---------------------------------------------------------------
+  const handleError = useCallback((e: unknown) => {
+    if (e instanceof EngineError && e.code === "project_changed") setConflict(true);
+    else setToast({ text: (e as Error).message, error: true });
+    setOverlay(null);
   }, []);
+
+  const persist = useCallback(
+    (vid: string, ts: number, next: Region[], provenance: Provenance) => {
+      const key = `${vid}@${ts}`;
+      setOverlay({ key, regions: next });
+      queue.current = queue.current.then(async () => {
+        try {
+          const r = await call<{ frame: FrameInfo }>("set_frame_regions", {
+            video_id: vid,
+            t: ts,
+            regions: next,
+            annotator,
+            provenance,
+            stats: meter.current.take(),
+          });
+          setProject((p) => (p ? withFrame(p, vid, r.frame) : p));
+          setOverlay((o) => (o && o.regions === next ? null : o));
+        } catch (e) {
+          handleError(e);
+        }
+      });
+    },
+    [annotator, handleError, setProject],
+  );
+
+  const applyChange = useCallback(
+    (next: Region[], label: string, provenance: Provenance = {}) => {
+      if (conflict) {
+        setHint("Reload the project first (it was changed by another program).");
+        return;
+      }
+      if (JSON.stringify(next) === JSON.stringify(regions)) return; // nothing changed
+      history.current.push({ videoId, t, before: regions, after: next, label });
+      setHistoryVersion((v) => v + 1);
+      persist(videoId, t, next, provenance);
+    },
+    [conflict, videoId, t, regions, persist],
+  );
+
+  const replay = useCallback(
+    (c: Change | null, which: "before" | "after") => {
+      if (!c) return;
+      if (c.videoId !== videoId) setVideoId(c.videoId);
+      setIndex(timeToIndex(c.t, fps));
+      setHistoryVersion((v) => v + 1);
+      persist(c.videoId, c.t, c[which], {});
+      setHint(`${which === "before" ? "Undone" : "Redone"}: ${c.label}`);
+    },
+    [videoId, fps, persist],
+  );
+  const undo = () => replay(history.current.undo(), "before");
+  const redo = () => replay(history.current.redo(), "after");
+
+  async function reload() {
+    try {
+      const summary = await call<ProjectSummary>("reload_project");
+      history.current.clear();
+      setHistoryVersion((v) => v + 1);
+      setOverlay(null);
+      setConflict(false);
+      setProject(summary);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  // ---- editing actions ---------------------------------------------------------
+  const pickTag = (name: string) => {
+    const sel = regions.find((r) => r.id === selectedId);
+    if (sel && tool === "select") {
+      if (sel.tags[0] !== name) applyChange(regions.map((r) => (r.id === sel.id ? withTag(r, name) : r)), `Retag ${sel.tags[0]} → ${name}`);
+    } else if (tool === "select") {
+      setTool("polygon"); // tag first, then draw
+    }
+    setActiveTag(name);
+  };
+
+  const create = (points: Point[], how: "polygon" | "lasso") => {
+    if (!activeTag) return;
+    const region = makeRegion(activeTag, points);
+    meter.current.addVertices(points.length);
+    applyChange([...regions, region], `Draw ${activeTag}`, { [region.id]: { tool: how } });
+  };
+
+  const copyForward = (onlyActive: boolean) => {
+    const source = lastLabelledBefore(clipFrames, t);
+    if (!source) {
+      setHint("No labelled frame before this one to copy from.");
+      return;
+    }
+    if (onlyActive && !activeTag) {
+      setHint("Choose a tag first: Shift+C copies only the regions of the active tag.");
+      return;
+    }
+    const { regions: copies, copiedFrom } = copyRegions(source.regions, onlyActive ? activeTag! : undefined);
+    if (copies.length === 0) {
+      setHint(`No ${activeTag} region in the frame at ${source.timestamp} s.`);
+      return;
+    }
+    const prov: Provenance = Object.fromEntries(copies.map((r) => [r.id, { tool: "copy", copied_from: copiedFrom[r.id] }]));
+    applyChange([...regions, ...copies], `Copy ${copies.length} region(s) from ${source.timestamp} s`, prov);
+    setTool("select");
+    setHint(`Copied ${copies.length} region(s) from t = ${source.timestamp} s — drag the vertices that moved.`);
+  };
+
+  const deleteSelected = () => {
+    const sel = regions.find((r) => r.id === selectedId);
+    if (!sel) return;
+    applyChange(regions.filter((r) => r.id !== sel.id), `Delete ${sel.tags[0]}`);
+    setSelectedId(null);
+  };
+
+  async function addTag(name: string) {
+    const used = new Set(project.tags.map((t) => t.color));
+    const color = NEW_TAG_COLORS.find((c) => !used.has(c)) ?? "#9a9ea6";
+    try {
+      setProject(await call<ProjectSummary>("add_tag", { name, color }));
+      setActiveTag(name);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function chooseApproach(approach: string) {
+    setApproachAsked(true);
+    try {
+      const r = await call<{ summary: ProjectSummary; report: { added: string[]; recolored: string[]; extra: string[] } }>(
+        "set_project_approach",
+        { approach, master },
+      );
+      setProject(r.summary);
+      const extra = r.report.extra.length ? `\n⚠ Not in the master: ${r.report.extra.join(", ")}` : "";
+      setToast({ text: `${approach}: ${r.report.added.length} labels added, ${r.report.recolored.length} recoloured.${extra}` });
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  // ---- keyboard ------------------------------------------------------------------
+  const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
+  const latest = useRef({ go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag });
+  latest.current = { go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("input, textarea")) return;
+      meter.current.input();
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      const L = latest.current;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
       let handled = true;
-      if (e.key === "ArrowRight" && e.shiftKey) {
-        const n = neighbourTagged(taggedIndexes, index, +1);
-        if (n !== null) go(n);
+      if (mod && key === "z" && e.shiftKey) L.redo();
+      else if (mod && key === "z") L.undo();
+      else if (mod && key === "y") L.redo();
+      else if (mod) handled = false;
+      else if (e.key === "ArrowRight" && e.shiftKey) {
+        const n = neighbourTagged(L.taggedIndexes, L.index, +1);
+        if (n !== null) L.go(n);
       } else if (e.key === "ArrowLeft" && e.shiftKey) {
-        const n = neighbourTagged(taggedIndexes, index, -1);
-        if (n !== null) go(n);
-      } else if (e.key === "ArrowRight") go(index + 1);
-      else if (e.key === "ArrowLeft") go(index - 1);
-      else if (e.key === "PageDown") go(index + fps);
-      else if (e.key === "PageUp") go(index - fps);
-      else if (e.key === "Home") go(0);
-      else if (e.key === "End") go(total - 1);
-      else if (e.key.toLowerCase() === "v") setShowRegions((s) => !s);
+        const n = neighbourTagged(L.taggedIndexes, L.index, -1);
+        if (n !== null) L.go(n);
+      } else if (e.key === "ArrowRight") L.go(L.index + 1);
+      else if (e.key === "ArrowLeft") L.go(L.index - 1);
+      else if (e.key === "PageDown") L.go(L.index + L.fps);
+      else if (e.key === "PageUp") L.go(L.index - L.fps);
+      else if (e.key === "Home") L.go(0);
+      else if (e.key === "End") L.go(L.total - 1);
+      else if (key === "s") setTool("select");
+      else if (key === "p") setTool("polygon");
+      else if (key === "l") setTool("lasso");
+      else if (key === "c") L.copyForward(e.shiftKey);
+      else if (key === "h") setShowRegions((s) => !s);
+      else if (e.key === "Delete" || e.key === "Backspace") L.deleteSelected();
+      else if (e.key === "Escape") setSelectedId(null);
+      else if (e.key === "/") searchRef.current?.focus();
+      else if (/^[1-9]$/.test(e.key) && L.hotkeys[Number(e.key) - 1]) L.pickTag(L.hotkeys[Number(e.key) - 1]);
       else handled = false;
       if (handled) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [index, total, fps, taggedIndexes, go]);
+  }, []);
 
+  // ---- export / relink ---------------------------------------------------------------
   async function doExport() {
     setExporting(true);
     try {
-      const r = await window.engine.call<{ path: string; count: number; previous: string | null }>("export");
+      await queue.current; // never export while a save is pending
+      const r = await call<{ path: string; count: number; previous: string | null }>("export");
       const kept = r.previous ? `\nThe previous export was kept in ${r.previous}` : "";
       const none = r.count === 0 ? "\nNo frame is labelled yet, so the export contains only the JSON." : "";
       setToast({ text: `Exported ${r.count} labelled frames to ${r.path}${none}${kept}` });
     } catch (e) {
-      setToast({ text: (e as Error).message, error: true });
+      handleError(e);
     } finally {
       setExporting(false);
     }
@@ -95,15 +304,17 @@ export function Editor({ project, onChange, onClose }: Props) {
     const path = await window.dialogs.openVideo("Locate the video file");
     if (!path) return;
     try {
-      const summary = await window.engine.call<ProjectSummary>("relink_video", { video_id: id, path });
+      const summary = await call<ProjectSummary>("relink_video", { video_id: id, path });
       await window.settings.rememberRelink(project.folder, id, path);
-      onChange(summary);
+      setProject(summary);
     } catch (e) {
-      setToast({ text: (e as Error).message, error: true });
+      handleError(e);
     }
   }
 
-  const regions = current?.regions ?? [];
+  const activeColor = project.tags.find((tg) => tg.name === activeTag)?.color;
+  const nextUndo = history.current.nextUndo;
+  const nextRedo = history.current.nextRedo;
 
   return (
     <div className="editor">
@@ -112,30 +323,75 @@ export function Editor({ project, onChange, onClose }: Props) {
           ◂ Home
         </button>
         <span className="project-name">{project.name}</span>
+        {project.approach && <span className="chip">{project.approach}</span>}
+        <span className="divider" />
+        <div className="segmented">
+          {(
+            [
+              ["select", "Select", "S"],
+              ["polygon", "Polygon", "P"],
+              ["lasso", "Lasso", "L"],
+            ] as const
+          ).map(([k, label, keyName]) => (
+            <button key={k} className={tool === k ? "selected" : ""} onClick={() => setTool(k)} title={`${label} (${keyName})`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame (C; Shift+C: only the active tag)">
+          Copy ⇢
+        </button>
+        <span className="divider" />
+        <button className="icon" disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
+          ↶
+        </button>
+        <button className="icon" disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
+          ↷
+        </button>
         <span className="spacer" />
+        <span className="annotator" title="Initials recorded with your regions">
+          {annotator}
+        </span>
         {token && (
           <button onClick={() => setShowToken(true)} title="Security token needed to open this project in VoTT">
             VoTT token
           </button>
         )}
-        <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (V)">
+        <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (H)">
           {showRegions ? "Hide labels" : "Show labels"}
         </button>
-        <button className="primary" disabled={exporting} onClick={doExport} title="VoTT JSON export, only tagged frames">
+        <button className="primary" disabled={exporting} onClick={doExport} title="VoTT JSON export, only labelled frames">
           {exporting ? "Exporting…" : "Export"}
         </button>
       </header>
 
-      <ClipList project={project} selected={videoId} onSelect={selectVideo} onRelink={relink} />
+      <ClipList project={project} selected={videoId} onSelect={(id) => (setVideoId(id), setIndex(0))} onRelink={relink} />
 
       <main className="stage">
-        <div className={`frame-banner ${current?.state === STATE_TAGGED ? "tagged" : ""}`}>
-          <span className="badge">{current?.state === STATE_TAGGED ? "LABELLED" : "UNLABELLED"}</span>
+        {conflict && (
+          <div className="conflict">
+            This project was changed by another program (VoTT?) after ProLabeller opened it. Nothing was overwritten.
+            <button className="primary" onClick={reload}>
+              Reload project
+            </button>
+          </div>
+        )}
+        <div className={`frame-banner ${regions.length ? "tagged" : ""}`}>
+          <span className="badge">{regions.length ? "LABELLED" : "UNLABELLED"}</span>
           <span>
             Frame {total ? index + 1 : 0} / {total}
           </span>
           <span>t = {t} s</span>
           <span>{regions.length} regions</span>
+          <span className="spacer" />
+          {overlay && <span className="saving">saving…</span>}
+          {activeTag ? (
+            <span className="active-tag" style={{ borderColor: activeColor }}>
+              <span className="swatch" style={{ background: activeColor }} /> {activeTag}
+            </span>
+          ) : (
+            <span className="muted">no active tag</span>
+          )}
         </div>
         {!video?.exists ? (
           <div className="placeholder">
@@ -143,17 +399,53 @@ export function Editor({ project, onChange, onClose }: Props) {
             <button onClick={() => relink(videoId)}>Locate video…</button>
           </div>
         ) : (
-          <FrameView frame={frame} video={video} regions={showRegions ? regions : []} tags={project.tags} />
+          <FrameCanvas
+            frame={frame}
+            width={video.width}
+            height={video.height}
+            regions={regions}
+            tags={project.tags}
+            showRegions={showRegions}
+            tool={tool}
+            activeTag={activeTag}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onCreate={create}
+            onChangePoints={(id, points, label) =>
+              applyChange(regions.map((r) => (r.id === id ? withPoints(r, points) : r)), label)
+            }
+            onNeedTag={() => setHint("Choose a tag first (1–9, click it, or / to search) — then draw.")}
+            onInput={() => meter.current.input()}
+          />
         )}
+        {hint && <div className="hint-bubble">{hint}</div>}
         {error && <div className="error floating">{error}</div>}
         <Timeline total={total} index={index} tagged={taggedIndexes} onSeek={go} />
         <div className="shortcuts">
-          ←/→ frame · Shift+←/→ labelled frame · PgUp/PgDn 1 s · Home/End · V labels
+          {tool === "polygon"
+            ? "Polygon: click vertices · click the first vertex or Enter to close · Backspace removes last · Esc cancels"
+            : tool === "lasso"
+              ? "Lasso: hold the mouse and draw the outline, release to close"
+              : "Select: click a region · drag vertices · drag the small dots to add one · Alt+click deletes a vertex · Delete removes the region"}
+          {"  ·  ←/→ frame · Shift+←/→ labelled · C copy · 1–9 tag · wheel zoom · Space+drag pan · F fit · ⌘Z undo"}
         </div>
       </main>
 
-      <TagPanel tags={project.tags} regions={regions} frames={project.frames[videoId] ?? []} />
+      <TagPanel
+        ref={searchRef}
+        tags={project.tags}
+        masterTags={masterTags}
+        frames={clipFrames}
+        regions={regions}
+        activeTag={activeTag}
+        hotkeys={hotkeys}
+        onPick={pickTag}
+        onAdd={addTag}
+      />
 
+      {master && !project.approach && !approachAsked && (
+        <ApproachDialog master={master} onChoose={chooseApproach} onSkip={() => setApproachAsked(true)} />
+      )}
       {showToken && token && <TokenNotice token={token} onClose={() => setShowToken(false)} />}
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} onClick={() => setToast(null)}>

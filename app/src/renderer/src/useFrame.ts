@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FrameImage } from "../../shared/types";
+import { call } from "./engine";
 
 const CACHE_SIZE = 40;
 
@@ -31,7 +32,7 @@ export function useFrame(videoId: string | null, t: number, enabled: boolean) {
         const w = wanted.current;
         const k = `${w.videoId}@${w.t}`;
         try {
-          const image = cache.current.get(k) ?? (await window.engine.call<FrameImage>("get_frame", { video_id: w.videoId, t: w.t }));
+          const image = cache.current.get(k) ?? (await call<FrameImage>("get_frame", { video_id: w.videoId, t: w.t }));
           cache.current.set(k, image);
           if (cache.current.size > CACHE_SIZE) cache.current.delete(cache.current.keys().next().value!);
           setError(null);

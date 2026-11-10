@@ -42,7 +42,7 @@ export class EngineClient {
   }
 
   private handleLine(line: string): void {
-    let msg: { id: number; result?: unknown; error?: { message: string } };
+    let msg: { id: number; result?: unknown; error?: { message: string; code?: string } };
     try {
       msg = JSON.parse(line);
     } catch {
@@ -52,7 +52,7 @@ export class EngineClient {
     const p = this.pending.get(msg.id);
     if (!p) return;
     this.pending.delete(msg.id);
-    if (msg.error) p.reject(new Error(msg.error.message));
+    if (msg.error) p.reject(Object.assign(new Error(msg.error.message), { code: msg.error.code }));
     else p.resolve(msg.result);
   }
 }

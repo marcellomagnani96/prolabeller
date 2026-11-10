@@ -10,6 +10,7 @@ const dialogs: DialogsApi = {
   openFolder: (title) => ipcRenderer.invoke("dialog:openFolder", title),
   openVideo: (title) => ipcRenderer.invoke("dialog:openVideo", title),
   openProject: (title) => ipcRenderer.invoke("dialog:openProject", title),
+  openSpreadsheet: (title) => ipcRenderer.invoke("dialog:openSpreadsheet", title),
 };
 
 const settings: SettingsApi = {
@@ -17,6 +18,8 @@ const settings: SettingsApi = {
   rememberProject: (folder, name) => ipcRenderer.invoke("settings:rememberProject", folder, name),
   rememberToken: (token: SecurityToken) => ipcRenderer.invoke("settings:rememberToken", token),
   rememberRelink: (folder, videoId, path) => ipcRenderer.invoke("settings:rememberRelink", folder, videoId, path),
+  setAnnotator: (initials) => ipcRenderer.invoke("settings:setAnnotator", initials),
+  setMaster: (master) => ipcRenderer.invoke("settings:setMaster", master),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);
