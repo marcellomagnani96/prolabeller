@@ -1,7 +1,8 @@
 """Engine process for the Electron app: newline-delimited JSON-RPC over stdin/stdout.
 
 Request:  {"id": 1, "method": "open_project", "params": {"folder": "..."}}
-Response: {"id": 1, "result": {...}}  or  {"id": 1, "error": {"message": "..."}}
+Response: {"id": 1, "result": {...}}  or  {"id": 1, "error": {"message": "...", "code": "..."}}
+Error codes: ``project_changed`` (another program saved the project: call reload_project).
 
 stdout carries only protocol messages; logs go to stderr. No network sockets.
 """
@@ -14,10 +15,13 @@ import traceback
 from pathlib import Path
 
 from . import __version__
+from .labels import MasterError, apply_master, read_master_xlsx
+from .sidecar import Sidecar
 from .video.frames import FrameReader, encode_jpeg, probe
-from .vott.export import export_vott_json
-from .vott.ids import file_uri_to_path, snap_timestamp
-from .vott.project import VottProject, create_project, load_project
+from .vott.edit import set_frame_regions
+from .vott.export import ExportError, export_vott_json
+from .vott.ids import file_uri_to_path, make_frame_asset, snap_timestamp
+from .vott.project import ProjectChangedError, ProjectError, VottProject, create_project, load_project
 
 log = logging.getLogger("prolabeller")
 
@@ -34,6 +38,7 @@ class Session:
 
     def __init__(self):
         self.project: VottProject | None = None
+        self.sidecar: Sidecar | None = None
         self.video_paths: dict[str, Path] = {}  # video asset id -> file on this machine
         self.readers: dict[str, FrameReader] = {}
         self.durations: dict[str, float] = {}
@@ -49,6 +54,11 @@ class Session:
             r.close()
         self.project, self.readers, self.durations = project, {}, {}
         self.video_paths = {v["id"]: file_uri_to_path(v["path"]) for v in project.videos()}
+        self.sidecar = Sidecar.load(project.folder, project.name)
+
+    def _frame_info(self, frame: dict) -> dict:
+        return {"id": frame["id"], "timestamp": frame["timestamp"], "state": frame["state"],
+                "regions": self.project.regions(frame["id"])}
 
     def _reader(self, video_id: str) -> FrameReader:
         path = self.video_paths.get(video_id)
@@ -73,15 +83,10 @@ class Session:
                 "width": v["size"]["width"], "height": v["size"]["height"],
                 "duration": self.durations.get(v["id"]),
             })
-        frames = {
-            v["id"]: [
-                {"id": f["id"], "timestamp": f["timestamp"], "state": f["state"], "regions": p.regions(f["id"])}
-                for f in p.frames(v["id"])
-            ]
-            for v in p.videos()
-        }
+        frames = {v["id"]: [self._frame_info(f) for f in p.frames(v["id"])] for v in p.videos()}
         return {"name": p.name, "folder": str(p.folder), "fps": p.fps, "tags": p.tags,
                 "security_token": p.data.get("securityToken"),
+                "approach": self.sidecar.approach, "master": self.sidecar.master,
                 "videos": videos, "frames": frames}
 
     # --- methods ------------------------------------------------------------
@@ -92,7 +97,8 @@ class Session:
         self._set_project(load_project(Path(folder)))
         return self.summary()
 
-    def create_project(self, name: str, source_dir: str, target_dir: str, fps: int = 15) -> dict:
+    def create_project(self, name: str, source_dir: str, target_dir: str, fps: int = 15,
+                       approach: str | None = None, master: dict | None = None) -> dict:
         src = Path(source_dir)
         files = sorted(p for p in src.iterdir() if p.suffix.lower() in VIDEO_EXTENSIONS) if src.is_dir() else []
         if not files:
@@ -101,9 +107,51 @@ class Session:
         for f in files:
             info = probe(f)
             videos.append((f, info.width, info.height))
+        if approach and (not master or approach not in master["approaches"]):
+            raise RpcError(f"approach {approach!r} not in the label master")
         project, token = create_project(name, src, Path(target_dir), videos, fps=fps)
         self._set_project(project)
+        if approach:
+            self._apply_approach(approach, master)
         return {"summary": self.summary(), "token": token}
+
+    def _apply_approach(self, approach: str, master: dict) -> dict:
+        p = self._require_project()
+        p.check_unchanged()
+        report = apply_master(p, master, approach)
+        p.save_vott()
+        self.sidecar.approach = approach
+        self.sidecar.master = {"name": master["name"], "version": master["version"], "source": master.get("source")}
+        self.sidecar.save()
+        return report
+
+    def reload_project(self) -> dict:
+        p = self._require_project()
+        relinks = dict(self.video_paths)
+        self._set_project(load_project(p.folder))
+        self.video_paths.update({k: v for k, v in relinks.items() if k in self.video_paths})
+        return self.summary()
+
+    def import_master(self, path: str) -> dict:
+        return read_master_xlsx(Path(path))
+
+    def set_project_approach(self, approach: str, master: dict) -> dict:
+        report = self._apply_approach(approach, master)
+        return {"summary": self.summary(), "report": report}
+
+    def set_frame_regions(self, video_id: str, t: float, regions: list[dict], annotator: str = "",
+                          provenance: dict | None = None, stats: dict | None = None) -> dict:
+        p = self._require_project()
+        if video_id not in p.data["assets"]:
+            raise RpcError(f"unknown video {video_id}")
+        frame_id = make_frame_asset(p.data["assets"][video_id], snap_timestamp(t, p.fps), p.fps)["id"]
+        old = [dict(r) for r in p.regions(frame_id)]
+        frame_id = set_frame_regions(p, video_id, t, regions)
+        self.sidecar.record_frame(frame_id, old=old, new=regions, annotator=annotator,
+                                  provenance=provenance or {}, stats=stats)
+        self.sidecar.save()
+        return {"frame": self._frame_info(p.data["assets"][frame_id]),
+                "video_state": p.data["assets"][video_id]["state"]}
 
     def project_summary(self) -> dict:
         return self.summary()
@@ -134,7 +182,10 @@ class Session:
         return {"path": str(r.json_path), "count": r.count, "previous": str(r.previous) if r.previous else None}
 
 
-METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export"}
+METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
+           "reload_project", "import_master", "set_project_approach", "set_frame_regions"}
+# Errors whose message is meant for the user as is (no exception class name in front).
+_USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, ValueError)
 
 
 def handle(session: Session, request: dict) -> dict:
@@ -147,7 +198,10 @@ def handle(session: Session, request: dict) -> dict:
         return {"id": rid, "result": result}
     except Exception as e:  # report every failure to the UI, never crash the engine
         log.error("%s failed: %s\n%s", method, e, traceback.format_exc())
-        return {"id": rid, "error": {"message": f"{type(e).__name__}: {e}" if not isinstance(e, RpcError) else str(e)}}
+        error = {"message": str(e) if isinstance(e, _USER_ERRORS) else f"{type(e).__name__}: {e}"}
+        if isinstance(e, ProjectChangedError):
+            error["code"] = "project_changed"
+        return {"id": rid, "error": error}
 
 
 def main() -> None:

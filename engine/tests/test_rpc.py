@@ -96,3 +96,67 @@ def test_create_project_from_video_folder(engine, tmp_path, gray_video):
     assert (tgt / "New Case.vott").is_file()
     assert "error" in engine.call("create_project", name="Empty", source_dir=str(tmp_path / "none"),
                                   target_dir=str(tgt / "x"))
+
+
+SQUARE = [{"x": 10, "y": 10}, {"x": 60, "y": 10}, {"x": 60, "y": 40}]
+
+
+def _region(tag, rid="r_test_0001"):
+    from prolabeller.vott.edit import make_region
+    return make_region(tag, SQUARE, region_id=rid)
+
+
+def test_set_frame_regions_saves_and_records_provenance(engine, tmp_path, gray_video):
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    vid = engine.call("open_project", folder=str(folder))["result"]["videos"][0]["id"]
+    r = engine.call("set_frame_regions", video_id=vid, t=3.0, regions=[_region("FD")], annotator="MM",
+                    provenance={"r_test_0001": {"tool": "polygon"}}, stats={"active_ms": 1500, "vertices": 3})
+    frame = r["result"]["frame"]
+    assert frame["timestamp"] == 3 and frame["state"] == 2 and frame["regions"][0]["tags"] == ["FD"]
+    summary = engine.call("project_summary")["result"]
+    assert 3 in [f["timestamp"] for f in summary["frames"][vid]]
+    side = json.loads((folder / "Synthetic Case.prolabeller.json").read_text())
+    assert side["regions"]["r_test_0001"]["by"] == "MM"
+    assert side["frames"][frame["id"]]["MM"]["active_ms"] == 1500
+
+
+def test_external_change_is_reported_with_code_and_reload_fixes_it(engine, tmp_path, gray_video):
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    vid = engine.call("open_project", folder=str(folder))["result"]["videos"][0]["id"]
+    vott = folder / "Synthetic Case.vott"
+    data = json.loads(vott.read_text())
+    data["tags"].append({"name": "from VoTT", "color": "#000000"})
+    vott.write_text(json.dumps(data, indent=4))
+    reply = engine.call("set_frame_regions", video_id=vid, t=1, regions=[_region("FD")], annotator="MM")
+    assert reply["error"]["code"] == "project_changed"
+    summary = engine.call("reload_project")["result"]
+    assert "from VoTT" in [t["name"] for t in summary["tags"]]
+    assert "result" in engine.call("set_frame_regions", video_id=vid, t=1, regions=[_region("FD")], annotator="MM")
+
+
+def test_master_import_and_project_approach(engine, tmp_path, gray_video):
+    from test_labels import ROWS, write_template
+    master = engine.call("import_master", path=str(write_template(tmp_path / "m.xlsx", ROWS)))["result"]
+    assert list(master["approaches"]) == ["pterional", "endoscopic"]
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    assert engine.call("open_project", folder=str(folder))["result"]["approach"] is None
+    r = engine.call("set_project_approach", approach="pterional", master=master)["result"]
+    assert r["report"]["added"] == ["Su"] and r["report"]["recolored"] == ["ICA"]  # FD already has its colour
+    assert r["summary"]["approach"] == "pterional" and r["summary"]["master"]["version"] == master["version"]
+    assert [t["name"] for t in r["summary"]["tags"]] == ["FD", "ICA", "Su"]
+    reopened = engine.call("open_project", folder=str(folder))["result"]
+    assert reopened["approach"] == "pterional"
+
+
+def test_bad_master_is_a_readable_error(engine, tmp_path):
+    from test_labels import write_template
+    reply = engine.call("import_master", path=str(write_template(tmp_path / "m.xlsx", [("p", "FD", "A", "nope", None)])))
+    assert "category" in reply["error"]["message"]
+
+
+def test_create_project_with_approach(engine, tmp_path, gray_video):
+    from test_labels import ROWS, write_template
+    master = engine.call("import_master", path=str(write_template(tmp_path / "m.xlsx", ROWS)))["result"]
+    r = engine.call("create_project", name="P", source_dir=str(gray_video.parent), target_dir=str(tmp_path / "o"),
+                    approach="endoscopic", master=master)["result"]
+    assert [t["name"] for t in r["summary"]["tags"]] == ["ICA"] and r["summary"]["approach"] == "endoscopic"
