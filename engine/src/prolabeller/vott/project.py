@@ -3,6 +3,10 @@
 The JSON is kept as plain dicts, exactly as read from disk, so that saving an
 unchanged project rewrites the very same bytes and fields we do not know about
 survive untouched.
+
+Another program (VoTT) may edit the same folder. Every file we read is stamped
+(mtime, size); before writing a file we check it is still the version we read,
+otherwise we raise :class:`ProjectChangedError` instead of overwriting.
 """
 
 import random
@@ -22,11 +26,24 @@ class ProjectError(Exception):
     pass
 
 
+class ProjectChangedError(ProjectError):
+    """A project file changed on disk since we read it (e.g. saved by VoTT): reload first."""
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
 @dataclass
 class VottProject:
     folder: Path
     data: dict  # content of the .vott file
     metadata: dict[str, dict] = field(default_factory=dict)  # asset id -> content of <id>-asset.json
+    _stamps: dict[Path, tuple[int, int] | None] = field(default_factory=dict, repr=False)
 
     @property
     def name(self) -> str:
@@ -59,11 +76,44 @@ class VottProject:
         meta = self.metadata.get(asset_id)
         return meta["regions"] if meta else []
 
-    def save(self) -> None:
+    def metadata_path(self, asset_id: str) -> Path:
+        return self.folder / f"{asset_id}{ASSET_SUFFIX}"
+
+    def _check_unchanged(self, path: Path) -> None:
+        current = _stamp(path)
+        expected = self._stamps.get(path)
+        if current != expected:
+            raise ProjectChangedError(
+                f"{path.name} was modified by another program (VoTT?) since ProLabeller read it. Reload the project."
+            )
+
+    def _write(self, path: Path, obj: dict) -> None:
+        self._check_unchanged(path)
+        write_json(path, obj)
+        self._stamps[path] = _stamp(path)
+
+    def check_unchanged(self, asset_ids: list[str] = ()) -> None:
+        """Raise ProjectChangedError if the .vott or these metadata files changed on disk."""
+        self._check_unchanged(self.vott_path)
+        for asset_id in asset_ids:
+            self._check_unchanged(self.metadata_path(asset_id))
+
+    def save_vott(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        write_json(self.vott_path, self.data)
-        for asset_id, meta in self.metadata.items():
-            write_json(self.folder / f"{asset_id}{ASSET_SUFFIX}", meta)
+        self._write(self.vott_path, self.data)
+
+    def save_metadata(self, asset_id: str) -> None:
+        self._write(self.metadata_path(asset_id), self.metadata[asset_id])
+
+    def save(self) -> None:
+        self.save_vott()
+        for asset_id in self.metadata:
+            self.save_metadata(asset_id)
+
+    def reload(self) -> None:
+        """Re-read everything from disk (after another program changed the project)."""
+        fresh = load_project(self.folder)
+        self.data, self.metadata, self._stamps = fresh.data, fresh.metadata, fresh._stamps
 
 
 def load_project(folder: Path) -> VottProject:
@@ -74,11 +124,13 @@ def load_project(folder: Path) -> VottProject:
     data = read_json(candidates[0])
     if candidates[0].stem != data.get("name"):
         raise ProjectError(f"{candidates[0].name}: project name is {data.get('name')!r}")
+    stamps = {candidates[0]: _stamp(candidates[0])}
     metadata = {}
     for path in sorted(folder.glob(f"*{ASSET_SUFFIX}")):
         meta = read_json(path)
         metadata[meta["asset"]["id"]] = meta
-    return VottProject(folder=folder, data=data, metadata=metadata)
+        stamps[path] = _stamp(path)
+    return VottProject(folder=folder, data=data, metadata=metadata, _stamps=stamps)
 
 
 def _short_id(n: int = 10) -> str:
