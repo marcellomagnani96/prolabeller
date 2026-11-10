@@ -87,6 +87,8 @@ class Sidecar:
                     "edited": False,
                     "edited_by": [],
                 }
+            entry.pop("deleted", None)  # restored (undo of a delete)
+            entry.pop("deleted_by", None)
             if r["id"] in old_by_id and _shape(old_by_id[r["id"]]) != _shape(r):
                 entry["edited"] = True
                 if annotator and annotator not in entry["edited_by"]:

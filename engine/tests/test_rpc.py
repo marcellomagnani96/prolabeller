@@ -160,3 +160,14 @@ def test_create_project_with_approach(engine, tmp_path, gray_video):
     r = engine.call("create_project", name="P", source_dir=str(gray_video.parent), target_dir=str(tmp_path / "o"),
                     approach="endoscopic", master=master)["result"]
     assert [t["name"] for t in r["summary"]["tags"]] == ["ICA"] and r["summary"]["approach"] == "endoscopic"
+
+
+def test_add_tag(engine, tmp_path, gray_video):
+    folder = build_vott_project(tmp_path / "t", gray_video)
+    engine.call("open_project", folder=str(folder))
+    tags = engine.call("add_tag", name="SSV", color="#123456")["result"]["tags"]
+    assert tags[-1] == {"name": "SSV", "color": "#123456"}
+    assert "already exists" in engine.call("add_tag", name="SSV", color="#000000")["error"]["message"]
+    assert "error" in engine.call("add_tag", name="  ", color="#000000")
+    data = json.loads((folder / "Synthetic Case.vott").read_text())
+    assert data["tags"][-1]["name"] == "SSV"

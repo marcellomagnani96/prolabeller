@@ -139,6 +139,18 @@ class Session:
         report = self._apply_approach(approach, master)
         return {"summary": self.summary(), "report": report}
 
+    def add_tag(self, name: str, color: str) -> dict:
+        p = self._require_project()
+        name = name.strip()
+        if not name:
+            raise RpcError("tag name is empty")
+        if any(t["name"] == name for t in p.tags):
+            raise RpcError(f"tag {name!r} already exists")
+        p.check_unchanged()
+        p.tags.append({"name": name, "color": color})
+        p.save_vott()
+        return self.summary()
+
     def set_frame_regions(self, video_id: str, t: float, regions: list[dict], annotator: str = "",
                           provenance: dict | None = None, stats: dict | None = None) -> dict:
         p = self._require_project()
@@ -183,7 +195,7 @@ class Session:
 
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
-           "reload_project", "import_master", "set_project_approach", "set_frame_regions"}
+           "reload_project", "import_master", "set_project_approach", "set_frame_regions", "add_tag"}
 # Errors whose message is meant for the user as is (no exception class name in front).
 _USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, ValueError)
 

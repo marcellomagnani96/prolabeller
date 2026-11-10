@@ -63,3 +63,13 @@ def test_unknown_regions_from_vott_are_attributed_to_vott(tmp_path):
     s.record_frame("f1", old=[legacy], new=[moved], annotator="MM", provenance={})
     r = s.data["regions"][legacy["id"]]
     assert r["tool"] == "vott" and r["by"] is None and r["edited"] is True
+
+
+def test_undo_of_a_delete_restores_the_region_entry(tmp_path):
+    s = Sidecar.load(tmp_path, "C")
+    a = make_region("FD", SQ)
+    s.record_frame("f1", old=[], new=[a], annotator="MM", provenance={a["id"]: {"tool": "lasso"}})
+    s.record_frame("f1", old=[a], new=[], annotator="MM", provenance={})
+    s.record_frame("f1", old=[], new=[a], annotator="MM", provenance={})  # undo
+    entry = s.data["regions"][a["id"]]
+    assert "deleted" not in entry and entry["tool"] == "lasso"
