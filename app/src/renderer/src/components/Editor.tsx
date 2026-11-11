@@ -16,8 +16,9 @@ import { History, type Change } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
 import {
-  addInput, DETAIL_DEFAULT, DETAIL_MAX, DETAIL_MIN, emptyPrompt, polygonsToRegions, removeLast, samParams, samSeedInfo,
-  TOLERANCE_DEFAULT, TOLERANCE_MAX, TOLERANCE_MIN, type SamPrompt,
+  AdjustmentCounter, addInput, deleteKeyAction, DETAIL_DEFAULT, DETAIL_MAX, DETAIL_MIN, emptyPrompt, polygonsToRegions,
+  removeLast, SamWaitMeter, samDisabledReason, samParams, samSeedInfo, TOLERANCE_DEFAULT, TOLERANCE_MAX, TOLERANCE_MIN,
+  usableSamSize, type SamPrompt,
 } from "../seed";
 import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeline";
 import { useFrame } from "../useFrame";
@@ -75,8 +76,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const [preview, setPreview] = useState<Point[][]>([]);
   const [reading, setReading] = useState(false);
   const seedReq = useRef(0);
-  const waitMs = useRef(0);
-  const growAdjust = useRef(0);
+  const waitMeter = useRef(new SamWaitMeter());
+  const growAdjust = useRef(new AdjustmentCounter());
   const samUsed = useRef({ size: "", device: "" });
 
   useEffect(() => {
@@ -131,6 +132,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const { frame, error } = useFrame(video?.exists ? videoId : null, t, total > 0);
 
   useEffect(() => setSelectedId(null), [frameKey]);
+  // A region selected before SAM/Grow was chosen must not stay selected: nothing there can act on it, and it would
+  // be a target for a stray Delete/Backspace later.
+  useEffect(() => {
+    if (tool === "sam" || tool === "grow") setSelectedId(null);
+  }, [tool]);
 
   // ---- saving ---------------------------------------------------------------
   const handleError = useCallback((e: unknown) => {
@@ -163,16 +169,18 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     [annotator, handleError, setProject],
   );
 
+  /** False when the change was refused (the project changed under us); true when applied or when there was nothing to change. */
   const applyChange = useCallback(
-    (next: Region[], label: string, provenance: Provenance = {}) => {
+    (next: Region[], label: string, provenance: Provenance = {}): boolean => {
       if (conflict) {
         setHint("Reload the project first (it was changed by another program).");
-        return;
+        return false;
       }
-      if (JSON.stringify(next) === JSON.stringify(regions)) return; // nothing changed
+      if (JSON.stringify(next) === JSON.stringify(regions)) return true; // nothing changed
       history.current.push({ videoId, t, before: regions, after: next, label });
       setHistoryVersion((v) => v + 1);
       persist(videoId, t, next, provenance);
+      return true;
     },
     [conflict, videoId, t, regions, persist],
   );
@@ -300,15 +308,33 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   useEffect(() => {
     void (async () => {
       const s = await window.settings.get();
-      const size = s.samSize ?? "auto";
+      let size = s.samSize ?? "auto";
       setSamSize(size);
       try {
-        setSeedStatus(await call<SeedStatus>(size === "auto" ? "seed_status" : "seed_configure", size === "auto" ? {} : { size }));
+        let status = await call<SeedStatus>("seed_status");
+        const usable = usableSamSize(size, status.sizes);
+        const removed = usable !== size; // the remembered model is no longer installed: use auto and remember that
+        if (removed) {
+          size = usable;
+          setSamSize(size);
+          void window.settings.setSamSize(size);
+        }
+        if (size !== "auto" || removed) status = await call<SeedStatus>("seed_configure", { size });
+        setSeedStatus(status);
       } catch (e) {
         setToast({ text: (e as Error).message, error: true });
       }
     })();
   }, []);
+
+  /** The engine's view of SAM (loading, error, device): after anything that may have changed it. */
+  async function refreshSeedStatus() {
+    try {
+      setSeedStatus(await call<SeedStatus>("seed_status"));
+    } catch {
+      // the next successful call brings the state; the failure that led here is already shown
+    }
+  }
 
   async function chooseSamSize(size: string) {
     setSamSize(size);
@@ -321,21 +347,22 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   }
 
   const seedActive = tool === "sam" || tool === "grow";
+  const samBlocked = samDisabledReason(seedStatus); // no weights, or weights that could not be loaded
   const seedPending = preview.length > 0 || prompt.inputs.length > 0 || growSeed !== null;
   const resetSeed = () => {
     seedReq.current++;
     setPrompt(emptyPrompt);
     setGrowSeed(null);
     setPreview([]);
-    waitMs.current = 0;
-    growAdjust.current = 0;
+    waitMeter.current.reset();
+    growAdjust.current.reset();
   };
   useEffect(resetSeed, [frameKey, tool]);
 
   // While SAM is the tool, read every frame the user stops on. The call waits 150 ms, so
   // scrolling with the arrow keys does not queue one read per frame.
   useEffect(() => {
-    if (tool !== "sam" || !seedStatus?.available || !video?.exists) return;
+    if (tool !== "sam" || samBlocked || !video?.exists) return;
     let alive = true;
     const timer = setTimeout(() => {
       setReading(true);
@@ -343,7 +370,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         .then(async (r) => {
           if (!r.stale && alive) setSeedStatus(await call<SeedStatus>("seed_status"));
         })
-        .catch((e) => alive && setToast({ text: (e as Error).message, error: true }))
+        .catch((e) => {
+          if (alive) setToast({ text: (e as Error).message, error: true });
+          void refreshSeedStatus(); // a failed load shows up as state "error": SAM is then disabled
+        })
         .finally(() => alive && setReading(false));
     }, 150);
     return () => {
@@ -351,7 +381,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       clearTimeout(timer);
       setReading(false);
     };
-  }, [tool, frameKey, seedStatus?.available, seedStatus?.size, video?.exists]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tool, frameKey, samBlocked, seedStatus?.size, video?.exists]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ask the engine for the preview; the latest request wins.
   useEffect(() => {
@@ -365,12 +395,19 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     call<{ polygons: Point[][]; size: string; device: string }>("seed_sam", { video_id: videoId, t, ...samParams(prompt), detail })
       .then((r) => {
         if (req !== seedReq.current) return;
-        waitMs.current += performance.now() - t0;
+        waitMeter.current.reply(prompt, performance.now() - t0); // counts only when the prompt changed, not Detail
         samUsed.current = { size: r.size, device: r.device };
+        // SAM just worked: an earlier load error no longer holds
+        setSeedStatus((st) => (st && st.state === "error" ? { ...st, state: "ready", error: null, size: r.size, device: r.device } : st));
         setPreview(r.polygons);
         if (r.polygons.length === 0) setHint("SAM found nothing here — try another click or a box.");
       })
-      .catch((e) => req === seedReq.current && setToast({ text: (e as Error).message, error: true }));
+      .catch((e) => {
+        if (req !== seedReq.current) return;
+        setPreview([]); // never leave the preview of an earlier prompt standing for a prompt that failed
+        setToast({ text: (e as Error).message, error: true });
+        void refreshSeedStatus();
+      });
   }, [prompt, detail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -378,13 +415,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     const req = ++seedReq.current;
     call<{ polygons: Point[][] }>("seed_grow", { video_id: videoId, t, seed: [growSeed.x, growSeed.y], tolerance, detail })
       .then((r) => req === seedReq.current && setPreview(r.polygons))
-      .catch((e) => req === seedReq.current && setToast({ text: (e as Error).message, error: true }));
+      .catch((e) => {
+        if (req !== seedReq.current) return;
+        setPreview([]);
+        setToast({ text: (e as Error).message, error: true });
+      });
   }, [growSeed, tolerance, detail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSeed = (input: CanvasSeedInput) => {
     if (input.kind === "grow") {
       setGrowSeed(input.p);
-      growAdjust.current = 0;
+      growAdjust.current.reset();
     } else setPrompt((pr) => addInput(pr, input));
   };
 
@@ -397,10 +438,24 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     const regs = polygonsToRegions(preview, activeTag);
     const info =
       tool === "sam"
-        ? { tool: "sam", seed: samSeedInfo(prompt, waitMs.current, samUsed.current.size, samUsed.current.device) }
-        : { tool: "grow", seed: { tolerance, adjustments: growAdjust.current } };
-    applyChange([...regions, ...regs], `${tool === "sam" ? "SAM" : "Grow"} ${activeTag}`, Object.fromEntries(regs.map((r) => [r.id, info])));
-    resetSeed();
+        ? { tool: "sam", seed: samSeedInfo(prompt, waitMeter.current.ms, samUsed.current.size, samUsed.current.device) }
+        : { tool: "grow", seed: { tolerance, adjustments: growAdjust.current.count } };
+    const applied = applyChange(
+      [...regions, ...regs], `${tool === "sam" ? "SAM" : "Grow"} ${activeTag}`, Object.fromEntries(regs.map((r) => [r.id, info])),
+    );
+    if (applied) resetSeed(); // refused (project changed): keep the preview, nothing is lost
+  };
+
+  // The Tolerance slider counts as one "adjustment" per gesture (pointer down → up, or one keyboard step).
+  const onTolerancePointerDown = () => {
+    growAdjust.current.press();
+    const done = new AbortController();
+    const end = () => {
+      growAdjust.current.release();
+      done.abort();
+    };
+    window.addEventListener("pointerup", end, { signal: done.signal });
+    window.addEventListener("pointercancel", end, { signal: done.signal });
   };
 
   const undoSeedInput = () => {
@@ -412,11 +467,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
   const latest = useRef({
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
-    seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, seedStatus,
+    tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
   });
   latest.current = {
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
-    seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, seedStatus,
+    tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
   };
 
   useEffect(() => {
@@ -438,11 +493,14 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           e.preventDefault();
           return;
         }
-        if (e.key === "Backspace" || e.key === "Delete") {
-          L.undoSeedInput();
-          e.preventDefault();
-          return;
-        }
+      }
+      if (!mod && (e.key === "Backspace" || e.key === "Delete")) {
+        // SAM/Grow: take back the last input, and with none left do nothing; a region is deleted only with Select.
+        const action = deleteKeyAction(L.tool, L.seedPending);
+        if (action === "undo-seed-input") L.undoSeedInput();
+        else if (action === "delete-region") L.deleteSelected();
+        if (action !== "none") e.preventDefault();
+        return;
       }
       if (mod && key === "z" && e.shiftKey) L.redo();
       else if (mod && key === "z") L.undo();
@@ -464,12 +522,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       else if (key === "p") setTool("polygon");
       else if (key === "l") setTool("lasso");
       else if (key === "a") {
-        if (L.seedStatus?.available) setTool("sam");
-        else setHint("SAM model not found on this computer — Grow (G) still works.");
+        if (L.samBlocked) setHint(`${L.samBlocked} — Grow (G) still works.`);
+        else setTool("sam");
       } else if (key === "g") setTool("grow");
       else if (key === "c") L.copyForward(e.shiftKey);
       else if (key === "h") setShowRegions((s) => !s);
-      else if (e.key === "Delete" || e.key === "Backspace") L.deleteSelected();
       else if (e.key === "Escape") setSelectedId(null);
       else if (e.key === "/") searchRef.current?.focus();
       else if (/^[1-9]$/.test(e.key) && L.hotkeys[Number(e.key) - 1]) L.pickTag(L.hotkeys[Number(e.key) - 1]);
@@ -531,10 +588,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
               ["grow", "Grow", "G"],
             ] as const
           ).map(([k, label, keyName]) => {
-            const off = k === "sam" && seedStatus !== null && !seedStatus.available;
+            const off = k === "sam" && samBlocked !== null;
             return (
               <button key={k} className={tool === k ? "selected" : ""} disabled={off} onClick={() => setTool(k)}
-                title={off ? "SAM model not found on this computer" : `${label} (${keyName})`}>
+                title={off ? samBlocked : `${label} (${keyName})`}>
                 {label}
               </button>
             );
@@ -599,13 +656,15 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           <div className="seed-bar">
             {tool === "sam" && (
               <span>
-                {reading
-                  ? "Reading frame…"
-                  : seedStatus?.state === "loading"
-                    ? "Loading SAM…"
-                    : seedStatus?.device
-                      ? `SAM ${seedStatus.size} · ${seedStatus.device}${seedStatus.device === "cpu" ? " (slow mode)" : ""}`
-                      : "SAM"}
+                {samBlocked
+                  ? samBlocked
+                  : reading
+                    ? "Reading frame…"
+                    : seedStatus?.state === "loading"
+                      ? "Loading SAM…"
+                      : seedStatus?.device
+                        ? `SAM ${seedStatus.size} · ${seedStatus.device}${seedStatus.device === "cpu" ? " (slow mode)" : ""}`
+                        : "SAM"}
               </span>
             )}
             <label>
@@ -617,9 +676,9 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
                 Tolerance <input type="range" min={TOLERANCE_MIN} max={TOLERANCE_MAX} value={tolerance}
                   onChange={(e) => {
                     setTolerance(Number(e.target.value));
-                    if (growSeed) growAdjust.current++;
+                    if (growSeed) growAdjust.current.change();
                   }}
-                  onPointerUp={(e) => e.currentTarget.blur()} /> {tolerance}
+                  onPointerDown={onTolerancePointerDown} onPointerUp={(e) => e.currentTarget.blur()} /> {tolerance}
               </label>
             )}
             {tool === "sam" && seedStatus && seedStatus.sizes.length > 0 && (

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { addInput, emptyPrompt, normBox, polygonsToRegions, removeLast, samParams, samSeedInfo } from "./seed";
+import type { SeedStatus } from "../../shared/types";
+import {
+  AdjustmentCounter, addInput, deleteKeyAction, emptyPrompt, normBox, polygonsToRegions, removeLast, SamWaitMeter,
+  samDisabledReason, samParams, samSeedInfo, usableSamSize,
+} from "./seed";
 
 const pt = (x: number, y: number, positive = true) => ({ kind: "point" as const, p: { x, y }, positive });
 
@@ -39,5 +43,126 @@ describe("helpers", () => {
     expect(regs).toHaveLength(1);
     expect(regs[0]).toMatchObject({ type: "POLYGON", tags: ["ICA"], boundingBox: { left: 0, top: 0, width: 4, height: 3 } });
     expect(regs[0].id).toHaveLength(10);
+  });
+});
+
+describe("Grow adjustments (log metric: slider gestures, not slider ticks)", () => {
+  it("a drag over many values is one adjustment", () => {
+    const c = new AdjustmentCounter();
+    c.press();
+    for (let i = 0; i < 15; i++) c.change(); // 15 → 30, one onChange per step
+    c.release();
+    expect(c.count).toBe(1);
+  });
+
+  it("a drag that never changed the value, or a bare click on the thumb, counts nothing", () => {
+    const c = new AdjustmentCounter();
+    c.press();
+    c.release();
+    expect(c.count).toBe(0);
+  });
+
+  it("each keyboard step is its own adjustment (no pointer gesture around it)", () => {
+    const c = new AdjustmentCounter();
+    c.change();
+    c.change();
+    c.change();
+    expect(c.count).toBe(3);
+  });
+
+  it("several gestures add up; a new seed starts again from zero", () => {
+    const c = new AdjustmentCounter();
+    for (let g = 0; g < 2; g++) {
+      c.press();
+      c.change();
+      c.change();
+      c.release();
+    }
+    expect(c.count).toBe(2);
+    c.reset();
+    expect(c.count).toBe(0);
+    c.change();
+    expect(c.count).toBe(1);
+  });
+
+  it("a release without a press (pointer left the window) does not count", () => {
+    const c = new AdjustmentCounter();
+    c.release();
+    expect(c.count).toBe(0);
+  });
+});
+
+describe("SAM wait time (log metric: the user's wait after a prompt change only)", () => {
+  const p1 = addInput(emptyPrompt, pt(1, 2));
+  const p2 = addInput(p1, pt(3, 4, false));
+
+  it("counts a reply to a new prompt, not the replies caused by Detail moves on the same prompt", () => {
+    const m = new SamWaitMeter();
+    m.reply(p1, 800); // click
+    m.reply(p1, 300); // Detail slider moved
+    m.reply(p1, 310); // and again
+    expect(m.ms).toBe(800);
+    m.reply(p2, 500); // second click: a new prompt
+    m.reply(p2, 250); // Detail again
+    expect(m.ms).toBe(1300);
+  });
+
+  it("Backspace gives a new prompt object, so its reply counts", () => {
+    const m = new SamWaitMeter();
+    m.reply(p2, 400);
+    m.reply(removeLast(p2), 350);
+    expect(m.ms).toBe(750);
+  });
+
+  it("reset starts a new seed", () => {
+    const m = new SamWaitMeter();
+    m.reply(p1, 900);
+    m.reset();
+    expect(m.ms).toBe(0);
+    m.reply(p1, 100);
+    expect(m.ms).toBe(100);
+  });
+});
+
+describe("SAM availability", () => {
+  const status = (over: Partial<SeedStatus>): SeedStatus => ({
+    available: true, sizes: ["large", "base_plus"], size: "auto", device: null, state: "idle", error: null, ...over,
+  });
+
+  it("is usable when weights are there and loading did not fail", () => {
+    expect(samDisabledReason(null)).toBeNull(); // not known yet: do not block
+    expect(samDisabledReason(status({}))).toBeNull();
+    expect(samDisabledReason(status({ state: "loading" }))).toBeNull();
+    expect(samDisabledReason(status({ state: "ready", device: "mps" }))).toBeNull();
+  });
+
+  it("explains missing weights and unreadable weights; a later good status lifts it", () => {
+    expect(samDisabledReason(status({ available: false, sizes: [] }))).toMatch(/not found/);
+    const bad = status({ state: "error", error: "checkpoint is corrupt" });
+    expect(samDisabledReason(bad)).toContain("checkpoint is corrupt");
+    expect(samDisabledReason(status({ state: "ready" }))).toBeNull();
+  });
+
+  it("a remembered size that is no longer installed falls back to auto", () => {
+    expect(usableSamSize("auto", ["large"])).toBe("auto");
+    expect(usableSamSize("large", ["large", "base_plus"])).toBe("large");
+    expect(usableSamSize("base_plus", ["large"])).toBe("auto");
+    expect(usableSamSize("large", [])).toBe("auto");
+  });
+});
+
+describe("Delete / Backspace", () => {
+  it("removes the selected region only with the Select tool", () => {
+    expect(deleteKeyAction("select", false)).toBe("delete-region");
+    expect(deleteKeyAction("select", true)).toBe("delete-region");
+    expect(deleteKeyAction("polygon", false)).toBe("none");
+    expect(deleteKeyAction("lasso", false)).toBe("none");
+  });
+
+  it("in SAM/Grow it undoes the last seed input and, with none left, does nothing (never deletes a region)", () => {
+    for (const tool of ["sam", "grow"]) {
+      expect(deleteKeyAction(tool, true)).toBe("undo-seed-input");
+      expect(deleteKeyAction(tool, false)).toBe("none");
+    }
   });
 });

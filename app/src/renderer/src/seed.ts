@@ -1,5 +1,5 @@
 // Pure logic of the seed tools (SAM prompt, log info, polygons → regions): no React, no engine.
-import type { Point, Region } from "../../shared/types";
+import type { Point, Region, SeedStatus } from "../../shared/types";
 import { makeRegion } from "./regions";
 
 export const DETAIL_DEFAULT = 30;
@@ -76,4 +76,80 @@ export function normBox(a: Point, b: Point): Box {
 
 export function polygonsToRegions(polygons: Point[][], tag: string): Region[] {
   return polygons.filter((p) => p.length >= 3).map((p) => makeRegion(tag, p));
+}
+
+/**
+ * Grow log metric "adjustments": slider gestures, not onChange ticks. A drag (pointer down → up) that changed the
+ * value is one adjustment however many values it passed through; a change with no pointer gesture around it
+ * (keyboard) is one adjustment per step.
+ */
+export class AdjustmentCounter {
+  count = 0;
+  private pressed = false;
+  private changed = false;
+
+  press(): void {
+    this.pressed = true;
+    this.changed = false;
+  }
+
+  /** The slider value changed (call only while a seed exists). */
+  change(): void {
+    if (this.pressed) this.changed = true;
+    else this.count++;
+  }
+
+  release(): void {
+    if (this.pressed && this.changed) this.count++;
+    this.pressed = false;
+    this.changed = false;
+  }
+
+  reset(): void {
+    this.count = 0;
+    this.pressed = false;
+    this.changed = false;
+  }
+}
+
+/**
+ * SAM log metric "wait_ms": the time the user waited after changing the prompt (click, ⌥click, box, Backspace).
+ * A reply caused by moving the Detail slider answers the same prompt object again and is not counted.
+ */
+export class SamWaitMeter {
+  ms = 0;
+  private counted: SamPrompt | null = null;
+
+  /** A reply for `prompt` arrived `elapsedMs` after its request was sent. */
+  reply(prompt: SamPrompt, elapsedMs: number): void {
+    if (prompt === this.counted) return;
+    this.counted = prompt;
+    this.ms += elapsedMs;
+  }
+
+  reset(): void {
+    this.ms = 0;
+    this.counted = null;
+  }
+}
+
+/** Why SAM cannot be used right now (button title / hint), or null when it can. */
+export function samDisabledReason(status: SeedStatus | null): string | null {
+  if (!status) return null;
+  if (!status.available) return "SAM model not found on this computer";
+  if (status.state === "error") return `SAM could not be loaded: ${status.error ?? "unknown error"}`;
+  return null;
+}
+
+/** The remembered model size, unless that size is no longer installed: then "auto". */
+export function usableSamSize(remembered: string, installed: string[]): string {
+  return remembered === "auto" || installed.includes(remembered) ? remembered : "auto";
+}
+
+export type DeleteKeyAction = "undo-seed-input" | "delete-region" | "none";
+
+/** What Delete/Backspace does: a region is only ever deleted with the Select tool (never from SAM/Grow). */
+export function deleteKeyAction(tool: string, seedPending: boolean): DeleteKeyAction {
+  if (tool === "sam" || tool === "grow") return seedPending ? "undo-seed-input" : "none";
+  return tool === "select" ? "delete-region" : "none";
 }

@@ -273,6 +273,20 @@ export function FrameCanvas(props: Props) {
     if (tool === "polygon" && draft.length >= 3) finishPolygon(draft);
   }
 
+  // A button released outside the picture (over a toolbar, or outside the window) must end the drag too, or the
+  // box / vertex / region / pan / lasso would stay "held" until the next click. A release on the picture itself is
+  // handled by the SVG's own onMouseUp: not twice.
+  const mouseUp = useRef(onMouseUp);
+  mouseUp.current = onMouseUp;
+  useEffect(() => {
+    const up = (e: MouseEvent) => {
+      if (svg.current?.contains(e.target as Node)) return;
+      mouseUp.current();
+    };
+    window.addEventListener("mouseup", up);
+    return () => window.removeEventListener("mouseup", up);
+  }, []);
+
   const s = svg.current ? k() : 1;
   const shown = showRegions ? regions : [];
   const livePoints = (r: Region) => (drag && "id" in drag && drag.id === r.id ? drag.points : r.points);
