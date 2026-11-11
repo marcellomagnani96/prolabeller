@@ -72,5 +72,19 @@ npm run typecheck
 Dev smoke run (opens a project, takes screenshots, quits):
 `PROLABELLER_OPEN=<project folder> PROLABELLER_SMOKE_DIR=<out dir> npx electron-vite preview`
 
+**Seed tools (M2).** `A` = SAM 2.1: click marks part of the structure, ⌥+click marks what is not part of it,
+drag draws a box. `G` = Grow: click inside the structure and adjust the Tolerance slider. The Detail slider sets
+the vertices per polygon. Enter confirms the seed with the active label, Esc cancels, Backspace removes the last
+input. The SAM bar has a model dropdown (`auto` or an installed size), remembered per computer. `auto` uses
+large with Apple GPU (MPS) or NVIDIA (CUDA), and base+ on CPU only. Weights are read from
+`~/.cache/prolabeller/models` (override with `PROLABELLER_MODELS_DIR`, see [SAM weights (dev)](#sam-weights-dev));
+the app never downloads them. `PROLABELLER_DEVICE=cpu` simulates a computer without acceleration.
+Timing (prints numbers only, saves nothing): `cd engine && PYTHONPATH=src uv run python scripts/bench_sam.py auto cpu`
+uses synthetic frames; with `PROLABELLER_BENCH_VIDEO=<video>` it uses real frames.
+Requirements: PyTorch needs macOS 14+ on Apple Silicon (Intel Macs can use Grow only); Windows and NVIDIA
+packaging comes in M4. On macOS the engine log may show an objc warning `Class AVFFrameReceiver is implemented in
+both … cv2 … av …`: it is known and harmless (OpenCV and PyAV each bundle ffmpeg; ProLabeller uses neither
+library's capture devices).
+
 Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
 videos) live in Electron's userData folder, never in project folders.
