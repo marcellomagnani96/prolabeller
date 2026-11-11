@@ -45,6 +45,16 @@ def made(tmp_path):
 IMG = np.zeros((100, 100, 3), np.uint8)
 
 
+def configure_promptly(service, size):
+    """Call configure() from another thread and fail if it does not return at once (it must never wait for the worker)."""
+    box = {}
+    t = threading.Thread(target=lambda: box.update(status=service.configure(size)), daemon=True)
+    t.start()
+    t.join(2)
+    assert not t.is_alive(), "configure() blocked behind the worker"
+    return box["status"]
+
+
 def test_status_before_loading(made):
     service, seeders = made
     s = service.status()
@@ -95,6 +105,73 @@ def test_configure_drops_the_model_when_size_changes(made):
     assert service.configure("large")["state"] in ("idle", "ready")
     service.prepare("v@2", IMG).result(5)
     assert len(seeders) == 2 and seeders[1].size == "large"
+
+
+def test_configure_does_not_wait_for_a_running_prepare(made):
+    service, seeders = made
+    service.prepare("v@0", IMG).result(5)
+    seeders[0].entered.clear()
+    seeders[0].gate.clear()  # block the worker inside prepare()
+    first = service.prepare("v@1", IMG)
+    assert seeders[0].entered.wait(5)
+    try:
+        status = configure_promptly(service, "base_plus")  # returns while the worker is still busy
+        # the model in memory is about to be replaced: report the new setting, no device
+        assert status["size"] == "base_plus" and status["device"] is None and status["state"] == "idle"
+    finally:
+        seeders[0].gate.set()
+    assert first.result(5)["stale"] is False  # the running prepare finishes on the old model
+    r = service.prepare("v@2", IMG).result(5)
+    assert len(seeders) == 2 and seeders[1].size == "base_plus"
+    assert r["size"] == "base_plus" and r["device"] == "mps"
+    assert seeders[0].prepared == ["v@0", "v@1"] and seeders[1].prepared == ["v@2"]
+    s = service.status()
+    assert s["size"] == "base_plus" and s["device"] == "mps" and s["state"] == "ready"
+
+
+def test_configure_does_not_wait_for_a_model_load(tmp_path):
+    (tmp_path / "sam2.1_hiera_large.pt").write_bytes(b"x")
+    entered, gate, seeders = threading.Event(), threading.Event(), []
+
+    def slow_factory(size):
+        entered.set()
+        gate.wait(5)
+        seeders.append(FakeSeeder(size))
+        return seeders[-1]
+
+    service = SeedService(tmp_path, slow_factory)
+    try:
+        first = service.prepare("v@1", IMG)
+        assert entered.wait(5)  # the worker is inside the model load
+        status = configure_promptly(service, "base_plus")
+        assert status["state"] == "loading" and status["size"] == "base_plus"
+        gate.set()
+        assert first.result(5)["stale"] is False
+        assert service.status()["state"] == "idle"  # built for the old setting: replaced on the next use
+        service.prepare("v@2", IMG).result(5)
+        assert [s.size for s in seeders] == ["large", "base_plus"]
+        assert service.status()["state"] == "ready"
+    finally:
+        gate.set()
+        service.shutdown()
+
+
+def test_configure_with_the_same_size_does_not_rebuild(made):
+    service, seeders = made
+    service.prepare("v@1", IMG).result(5)
+    assert service.configure("auto")["state"] == "ready"
+    service.prepare("v@2", IMG).result(5)
+    assert len(seeders) == 1 and seeders[0].prepared == ["v@1", "v@2"]
+
+
+def test_configure_back_to_the_loaded_size_does_not_rebuild(made):
+    service, seeders = made
+    service.prepare("v@1", IMG).result(5)
+    assert service.configure("base_plus")["device"] is None
+    s = service.configure("auto")  # changed its mind before anything used the new setting
+    assert s["state"] == "ready" and s["size"] == "large" and s["device"] == "mps"
+    service.prepare("v@2", IMG).result(5)
+    assert len(seeders) == 1
 
 
 def test_load_error_is_reported(tmp_path):

@@ -3,8 +3,12 @@
 All model work happens on that single worker, in arrival order. When the user scrolls quickly, every
 frame asks to be prepared; a prepare that is no longer the latest request when its turn comes is
 skipped ("stale"), so only the frame the user stops on gets read.
+
+The engine's main thread only ever takes a short lock here (status, configure); it never waits for the
+worker, so navigation and saves stay responsive while SAM loads or reads a frame.
 """
 
+import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -19,38 +23,51 @@ class SeedService:
         self._dir = Path(directory) if directory else models_dir()
         self._factory = factory or (lambda size: SamSeeder(size, self._dir))
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="seed")
-        self._size = "auto"
+        self._lock = threading.Lock()  # guards everything below; held only for short reads/writes, never while loading
+        self._size = "auto"  # the setting the next use must honour
         self._seeder = None
+        self._built_for: str | None = None  # the setting _seeder was built for ("auto" may resolve to any size)
+        self._loading = False
         self._state = "idle"
         self._error: str | None = None
         self._latest: str | None = None
 
     def status(self) -> dict:
         sizes = available_sizes(self._dir)
-        s = self._seeder
-        return {"available": bool(sizes), "sizes": sizes, "size": s.size if s else self._size,
-                "device": s.device if s else None, "state": self._state, "error": self._error}
+        with self._lock:
+            s = self._seeder
+            current = s is not None and self._built_for == self._size  # else it is about to be replaced
+            return {"available": bool(sizes), "sizes": sizes, "size": s.size if current else self._size,
+                    "device": s.device if current else None, "state": self._state, "error": self._error}
 
     def configure(self, size: str) -> dict:
-        if size != self._size:
-            self._size = size
-
-            def drop():
-                self._seeder, self._state, self._error = None, "idle", None
-
-            self._executor.submit(drop).result()
+        """Choose the model size for the next use. Never waits for the worker: the worker swaps models itself."""
+        with self._lock:
+            if size != self._size:
+                self._size = size
+                if not self._loading:
+                    self._error = None
+                    self._state = "ready" if self._seeder is not None and self._built_for == size else "idle"
         return self.status()
 
     def _ensure(self):  # worker thread only
-        if self._seeder is None:
-            self._state, self._error = "loading", None
-            try:
-                self._seeder = self._factory(self._size)
-            except Exception as e:
-                self._state, self._error = "error", str(e)
-                raise
-            self._state = "ready"
-        return self._seeder
+        with self._lock:
+            if self._seeder is not None and self._built_for == self._size:
+                return self._seeder
+            size = self._size
+            self._seeder, self._built_for = None, None  # drop the outdated model before loading the next one
+            self._loading, self._state, self._error = True, "loading", None
+        try:
+            seeder = self._factory(size)  # slow: outside the lock
+        except Exception as e:
+            with self._lock:
+                self._loading, self._state, self._error = False, "error", str(e)
+            raise
+        with self._lock:
+            self._seeder, self._built_for, self._loading = seeder, size, False
+            # if the setting changed while loading, this model serves the current job only; the next one rebuilds
+            self._state = "ready" if self._built_for == self._size else "idle"
+        return seeder
 
     def prepare(self, key: str, rgb) -> Future:
         self._latest = key
