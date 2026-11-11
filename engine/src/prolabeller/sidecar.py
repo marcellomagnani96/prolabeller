@@ -87,6 +87,8 @@ class Sidecar:
                     "edited": False,
                     "edited_by": [],
                 }
+                if info.get("seed"):
+                    entry["seed"] = info["seed"]
             entry.pop("deleted", None)  # restored (undo of a delete)
             entry.pop("deleted_by", None)
             if r["id"] in old_by_id and _shape(old_by_id[r["id"]]) != _shape(r):

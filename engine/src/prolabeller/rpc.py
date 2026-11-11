@@ -4,6 +4,8 @@ Request:  {"id": 1, "method": "open_project", "params": {"folder": "..."}}
 Response: {"id": 1, "result": {...}}  or  {"id": 1, "error": {"message": "...", "code": "..."}}
 Error codes: ``project_changed`` (another program saved the project: call reload_project).
 
+Slow methods (seed_prepare, seed_sam) reply later, possibly after newer requests: match replies by id.
+
 stdout carries only protocol messages; logs go to stderr. No network sockets.
 """
 
@@ -11,11 +13,17 @@ import base64
 import json
 import logging
 import sys
+import threading
 import traceback
+from concurrent.futures import Future
 from pathlib import Path
 
 from . import __version__
 from .labels import MasterError, apply_master, master_changes, read_master_xlsx
+from .seed.grow import TOLERANCE_MAX, TOLERANCE_MIN, grow
+from .seed.masks import mask_to_polygons
+from .seed.sam import SeedError
+from .seed.service import SeedService
 from .sidecar import Sidecar
 from .video.frames import FrameReader, encode_jpeg, probe
 from .vott.edit import set_frame_regions
@@ -42,6 +50,8 @@ class Session:
         self.video_paths: dict[str, Path] = {}  # video asset id -> file on this machine
         self.readers: dict[str, FrameReader] = {}
         self.durations: dict[str, float] = {}
+        self.seed = SeedService()
+        self._last_rgb: tuple[str, float, object] | None = None  # (video id, t, RGB) of the last decoded frame
 
     # --- helpers -------------------------------------------------------------
     def _require_project(self) -> VottProject:
@@ -53,6 +63,7 @@ class Session:
         for r in self.readers.values():
             r.close()
         self.project, self.readers, self.durations = project, {}, {}
+        self._last_rgb = None
         self.video_paths = {v["id"]: file_uri_to_path(v["path"]) for v in project.videos()}
         self.sidecar = Sidecar.load(project.folder, project.name)
 
@@ -69,6 +80,26 @@ class Session:
         if video_id not in self.readers:
             self.readers[video_id] = FrameReader(path)
         return self.readers[video_id]
+
+    def _rgb(self, video_id: str, t: float):
+        """The decoded frame; the same frame asked twice in a row (view, then seed) is decoded once."""
+        p = self._require_project()
+        ts = snap_timestamp(t, p.fps)
+        if self._last_rgb and self._last_rgb[:2] == (video_id, ts):
+            return ts, self._last_rgb[2]
+        rgb = self._reader(video_id).frame_at(ts)
+        self._last_rgb = (video_id, ts, rgb)
+        return ts, rgb
+
+    def _seed_frame(self, video_id: str, t: float):
+        """(key, rgb, scale video→frame pixels, video size) for the seed tools."""
+        p = self._require_project()
+        if video_id not in p.data["assets"]:
+            raise RpcError(f"unknown video {video_id}")
+        ts, rgb = self._rgb(video_id, t)
+        size = p.data["assets"][video_id]["size"]
+        vw, vh = size["width"], size["height"]
+        return f"{video_id}@{float(ts)}", rgb, (rgb.shape[1] / vw, rgb.shape[0] / vh), (vw, vh)
 
     def summary(self) -> dict:
         p = self._require_project()
@@ -181,13 +212,12 @@ class Session:
         if video_id in self.readers:
             self.readers.pop(video_id).close()
         self.durations.pop(video_id, None)
+        self._last_rgb = None
         self.video_paths[video_id] = Path(path)
         return self.summary()
 
     def get_frame(self, video_id: str, t: float) -> dict:
-        p = self._require_project()
-        ts = snap_timestamp(t, p.fps)
-        rgb = self._reader(video_id).frame_at(ts)
+        ts, rgb = self._rgb(video_id, t)
         jpeg = encode_jpeg(rgb, quality=DISPLAY_JPEG_QUALITY)
         return {"t": ts, "width": rgb.shape[1], "height": rgb.shape[0],
                 "jpeg_b64": base64.b64encode(jpeg).decode("ascii")}
@@ -197,32 +227,80 @@ class Session:
         r = export_vott_json(p, video_paths=self.video_paths)
         return {"path": str(r.json_path), "count": r.count, "previous": str(r.previous) if r.previous else None}
 
+    # --- seed tools (M2) -----------------------------------------------------
+    def seed_status(self) -> dict:
+        return self.seed.status()
+
+    def seed_configure(self, size: str) -> dict:
+        return self.seed.configure(size)
+
+    def seed_prepare(self, video_id: str, t: float) -> Future:
+        key, rgb, _, _ = self._seed_frame(video_id, t)
+        return self.seed.prepare(key, rgb)
+
+    def seed_sam(self, video_id: str, t: float, points: list, labels: list, box: list | None = None,
+                 detail: int = 30) -> Future:
+        key, rgb, (sx, sy), size = self._seed_frame(video_id, t)
+        pts = [[float(x) * sx, float(y) * sy] for x, y in points]
+        bx = [float(box[0]) * sx, float(box[1]) * sy, float(box[2]) * sx, float(box[3]) * sy] if box else None
+        return self.seed.sam(key, rgb, pts, [int(v) for v in labels], bx, int(detail), size)
+
+    def seed_grow(self, video_id: str, t: float, seed: list, tolerance: float, detail: int = 30) -> dict:
+        _, rgb, (sx, sy), size = self._seed_frame(video_id, t)
+        tolerance = min(max(float(tolerance), TOLERANCE_MIN), TOLERANCE_MAX)  # the engine does not trust the UI
+        mask = grow(rgb, (float(seed[0]) * sx, float(seed[1]) * sy), tolerance)
+        return {"polygons": mask_to_polygons(mask, int(detail), size)}
+
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
-           "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag"}
+           "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
+           "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow"}
 # Errors whose message is meant for the user as is (no exception class name in front).
-_USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, ValueError)
+_USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, SeedError, ValueError)
 
 
-def handle(session: Session, request: dict) -> dict:
+def _error_reply(rid, method: str, e: Exception) -> dict:
+    log.error("%s failed: %s\n%s", method, e, "".join(traceback.format_exception(e)))
+    error = {"message": str(e) if isinstance(e, _USER_ERRORS) else f"{type(e).__name__}: {e}"}
+    if isinstance(e, ProjectChangedError):
+        error["code"] = "project_changed"
+    return {"id": rid, "error": error}
+
+
+def handle(session: Session, request: dict) -> dict | Future:
+    """The reply, or a Future of it for slow work (SAM) running on the seed worker."""
     rid = request.get("id")
     method = request.get("method")
     try:
         if method not in METHODS:
             raise RpcError(f"unknown method {method!r}")
         result = getattr(session, method)(**(request.get("params") or {}))
-        return {"id": rid, "result": result}
     except Exception as e:  # report every failure to the UI, never crash the engine
-        log.error("%s failed: %s\n%s", method, e, traceback.format_exc())
-        error = {"message": str(e) if isinstance(e, _USER_ERRORS) else f"{type(e).__name__}: {e}"}
-        if isinstance(e, ProjectChangedError):
-            error["code"] = "project_changed"
-        return {"id": rid, "error": error}
+        return _error_reply(rid, method, e)
+    if not isinstance(result, Future):
+        return {"id": rid, "result": result}
+    reply: Future = Future()
+
+    def done(f: Future) -> None:
+        try:
+            reply.set_result({"id": rid, "result": f.result()})
+        except Exception as e:
+            reply.set_result(_error_reply(rid, method, e))
+
+    result.add_done_callback(done)
+    return reply
 
 
 def main() -> None:
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[engine] %(levelname)s %(message)s")
     session = Session()
+    lock = threading.Lock()  # replies come from the main thread and from the seed worker
+
+    def send(response: dict) -> None:
+        with lock:
+            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -230,11 +308,14 @@ def main() -> None:
         try:
             request = json.loads(line)
         except json.JSONDecodeError as e:
-            response = {"id": None, "error": {"message": f"invalid JSON: {e}"}}
+            send({"id": None, "error": {"message": f"invalid JSON: {e}"}})
+            continue
+        response = handle(session, request)
+        if isinstance(response, Future):
+            response.add_done_callback(lambda f: send(f.result()))
         else:
-            response = handle(session, request)
-        sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+            send(response)
+    session.seed.shutdown()
 
 
 if __name__ == "__main__":

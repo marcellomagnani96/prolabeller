@@ -73,3 +73,14 @@ def test_undo_of_a_delete_restores_the_region_entry(tmp_path):
     s.record_frame("f1", old=[], new=[a], annotator="MM", provenance={})  # undo
     entry = s.data["regions"][a["id"]]
     assert "deleted" not in entry and entry["tool"] == "lasso"
+
+
+def test_seed_provenance_is_stored(tmp_path):
+    sc = Sidecar.load(tmp_path, "P")
+    new = [{"id": "n1", "tags": ["ICA"], "points": [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 1, "y": 1}]}]
+    seed = {"positive": 2, "negative": 1, "box": True, "wait_ms": 1400, "model": "large", "device": "mps"}
+    sc.record_frame("f1", old=[], new=new, annotator="MM", provenance={"n1": {"tool": "sam", "seed": seed}})
+    assert sc.data["regions"]["n1"]["tool"] == "sam"
+    assert sc.data["regions"]["n1"]["seed"] == seed
+    sc.record_frame("f1", old=[], new=[{**new[0], "id": "n2"}], annotator="MM", provenance={"n2": {"tool": "polygon"}})
+    assert "seed" not in sc.data["regions"]["n2"]
