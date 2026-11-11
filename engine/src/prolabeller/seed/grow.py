@@ -22,5 +22,6 @@ def grow(rgb: np.ndarray, seed: tuple[float, float], tolerance: float) -> np.nda
     y0, y1, x0, x1 = max(0, y - 2), min(h, y + 3), max(0, x - 2), min(w, x + 3)
     ref = lab[y0:y1, x0:x1].reshape(-1, 3).mean(axis=0)
     similar = (np.linalg.norm(lab - ref, axis=2) <= tolerance).astype(np.uint8)
+    similar[y, x] = 1  # the seed always belongs to its own region, even if the window mean is off
     _, labels = cv2.connectedComponents(similar, connectivity=4)
     return labels == labels[y, x]

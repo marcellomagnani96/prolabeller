@@ -20,10 +20,23 @@ def test_finds_the_coloured_disk():
     assert (m & disk).sum() / (m | disk).sum() > 0.9
 
 
-def test_area_never_shrinks_when_tolerance_grows():
+TOLERANCES = (2, 5, 10, 15, 20, 40, 60)
+
+
+@pytest.mark.parametrize("seed", [(80, 60), (111, 60), (80, 30), (10, 10)])
+def test_area_never_shrinks_when_tolerance_grows(seed):
     img, _ = scene()
-    areas = [grow(img, (80, 60), t).sum() for t in (5, 10, 20, 40, 60)]
+    areas = []
+    for t in TOLERANCES:
+        m = grow(img, seed, t)
+        assert m[seed[1], seed[0]], f"seed not in mask at tolerance {t}"
+        areas.append(int(m.sum()))
     assert areas == sorted(areas)
+
+
+def test_edge_seed_at_tight_tolerance_is_not_the_inverted_background():
+    img, _ = scene()
+    assert grow(img, (111, 60), tolerance=2).sum() < 1000
 
 
 def test_region_is_connected_to_the_seed():
