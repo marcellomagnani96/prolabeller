@@ -16,9 +16,22 @@ Videos, frames, real projects and case IDs **never** go into git (see `.gitignor
 Tests on real data read the folder from `PROLABELLER_GOLDEN_DIR` and are skipped otherwise.
 
 ## Development
+
+### Python environment (once, before the first `uv sync`)
+The repo sits in an iCloud-synced folder, and the engine virtualenv is large (PyTorch: over 1 GB), so it lives
+outside the repo, in `~/.cache/prolabeller/engine-venv`, and `engine/.venv` is a symlink to it. Create it
+**before** running `uv sync` for the first time (on a fresh clone a plain `uv sync` would build a real `.venv`
+inside iCloud):
 ```bash
 cd engine
-uv sync
+uv venv ~/.cache/prolabeller/engine-venv --python 3.13
+rm -rf .venv && ln -s ~/.cache/prolabeller/engine-venv .venv
+uv sync                                 # keeps the symlink; later, rerun it after pulling dependency changes
+```
+
+### Tests
+```bash
+cd engine
 PYTHONPATH=src uv run pytest            # unit tests (synthetic data only)
 
 # acceptance tests on real VoTT projects (never committed):
@@ -32,26 +45,20 @@ compares against ProLabeller output; the other case still holds the original VoT
 
 Exports never overwrite: an existing `vott-json-export` is renamed `vott-json-export.previous-<timestamp>`.
 
-`PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
-"hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
+`PYTHONPATH=src` was needed when `.venv` sat inside the iCloud-synced repo (it gets the "hidden" flag and
+Python 3.13 ignores hidden `.pth` files, i.e. the editable install). With the environment outside the repo it
+is normally redundant, but harmless.
 
 ### SAM weights (dev)
 The seed tool (M2) uses SAM 2.1. PyTorch, SAM 2 (pinned to a commit) and OpenCV are normal engine dependencies
-(`uv sync`); the model weights (about 1.2 GB) are not in git and live outside the repo:
+(installed by `uv sync` in the environment above); the model weights (about 1.2 GB) are not in git and live
+outside the repo:
 ```bash
 mkdir -p ~/.cache/prolabeller/models && cd ~/.cache/prolabeller/models
 for f in sam2.1_hiera_large.pt sam2.1_hiera_base_plus.pt; do
   curl -fL -o "$f.part" "https://dl.fbaipublicfiles.com/segment_anything_2/092824/$f" && mv "$f.part" "$f"
 done
 ls -lh
-```
-Because the repo sits in an iCloud-synced folder, the engine virtualenv also lives outside it, and
-`engine/.venv` is a symlink to it (`uv sync` keeps the symlink):
-```bash
-cd engine
-uv venv ~/.cache/prolabeller/engine-venv --python 3.13
-rm -rf .venv && ln -s ~/.cache/prolabeller/engine-venv .venv
-uv sync
 ```
 
 ### Desktop app
