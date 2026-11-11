@@ -70,11 +70,14 @@ def test_box_prompt_finds_the_disk(seeder):
 
 
 @needs_weights
-def test_warm_up_at_construction_never_leaves_stale_features():
-    # A fresh seeder (warm-up just ran on a dummy image): the first prepare must encode the real
-    # frame, whatever key it uses, instead of reusing the dummy's features.
+def test_warm_up_leaves_no_image_set():
+    # The warm-up encodes a dummy image; none of its state may survive construction: a predict before
+    # any prepare must fail loudly instead of returning a mask of the dummy's size.
     sizes = available_sizes(models_dir())
     fresh = SamSeeder("base_plus" if "base_plus" in sizes else sizes[0], models_dir())
+    assert not fresh._predictor._is_image_set
+    with pytest.raises(RuntimeError, match="image must be set"):
+        fresh.predict([[1, 1]], [1], None)
     img, disk = _disk_scene()
     fresh.prepare("k1", img)
     m = fresh.predict([[128, 128]], [1], None)

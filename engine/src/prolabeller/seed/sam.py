@@ -85,7 +85,8 @@ class SamSeeder:
                 point_labels=np.array([1], np.int32),
                 multimask_output=True,
             )
-        self._key = None  # the dummy's features are stale: the first real prepare() must always encode
+        self._predictor.reset_predictor()  # drop the dummy's features: predict() before prepare() must raise
+        self._key = None  # and the first real prepare() must always encode
 
     def _context(self):
         if self.device == "cuda":
