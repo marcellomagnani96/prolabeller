@@ -62,3 +62,9 @@ export function setKeymap(scope: string, keymap: Record<string, string>): void {
   s.keymaps = { ...s.keymaps, [scope]: keymap };
   save(s);
 }
+
+export function setSamSize(size: string): void {
+  const s = loadSettings();
+  s.samSize = size;
+  save(s);
+}
