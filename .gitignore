@@ -17,7 +17,7 @@ vott-json-export/
 *.docx
 
 # --- Tooling ---
-.venv/
+.venv
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -25,3 +25,7 @@ node_modules/
 out/
 dist/
 .DS_Store
+
+# --- Model weights (never in git; dev copy lives in ~/.cache/prolabeller/models) ---
+*.pt
+*.pth

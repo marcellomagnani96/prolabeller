@@ -35,6 +35,25 @@ Exports never overwrite: an existing `vott-json-export` is renamed `vott-json-ex
 `PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
 "hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
 
+### SAM weights (dev)
+The seed tool (M2) uses SAM 2.1. PyTorch, SAM 2 (pinned to a commit) and OpenCV are normal engine dependencies
+(`uv sync`); the model weights (about 1.2 GB) are not in git and live outside the repo:
+```bash
+mkdir -p ~/.cache/prolabeller/models && cd ~/.cache/prolabeller/models
+for f in sam2.1_hiera_large.pt sam2.1_hiera_base_plus.pt; do
+  curl -fL -o "$f.part" "https://dl.fbaipublicfiles.com/segment_anything_2/092824/$f" && mv "$f.part" "$f"
+done
+ls -lh
+```
+Because the repo sits in an iCloud-synced folder, the engine virtualenv also lives outside it, and
+`engine/.venv` is a symlink to it (`uv sync` keeps the symlink):
+```bash
+cd engine
+uv venv ~/.cache/prolabeller/engine-venv --python 3.13
+rm -rf .venv && ln -s ~/.cache/prolabeller/engine-venv .venv
+uv sync
+```
+
 ### Desktop app
 ```bash
 cd app
