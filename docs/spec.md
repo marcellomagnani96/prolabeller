@@ -72,7 +72,7 @@ Non è (per ora) un prodotto distribuito ai centri esterni.
 - **M0** Fondamenta e compatibilità: app Electron + motore Python, apertura multi-clip,
   griglia 15 fps, navigazione/timeline, visualizzazione label esistenti, import/export VoTT.
 - **M1** Manuale agevolato + Labels + autosave + log aggregato.
-- **M2** Strumento seme (SAM + region growing).
+- **M2** Strumento seme (SAM + region growing). ✅ Completato il 2026-11-11 (design: `docs/superpowers/specs/2026-11-11-m2-seed-tool-design.md`).
 - **M3** Propagazione + revisione.
 - **M4** Packaging (installer macOS e Windows CUDA/CPU).
 - **v2** Confronto inter-annotatore (Dice/IoU), pre-label con YOLO AENEAS, calcolo remoto, log verbose.
