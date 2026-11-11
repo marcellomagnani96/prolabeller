@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FrameImage, Point, Region, Tag } from "../../../shared/types";
 import { clampPoint, dist, midpoints, nearestVertex, pointInPolygon, regionAt, simplifyClosed } from "../geometry";
+import { BOX_MIN_DRAG_PX, normBox, type SeedInput } from "../seed";
 
-export type Tool = "select" | "polygon" | "lasso";
+export type Tool = "select" | "polygon" | "lasso" | "sam" | "grow";
+export type CanvasSeedInput = SeedInput | { kind: "grow"; p: Point };
 
 interface Props {
   frame: FrameImage | null;
@@ -19,12 +21,15 @@ interface Props {
   onChangePoints: (id: string, points: Point[], label: string) => void;
   onNeedTag: () => void;
   onInput: () => void;
+  seed: { inputs: SeedInput[]; growSeed: Point | null; preview: Point[][] };
+  onSeed: (input: CanvasSeedInput) => void;
 }
 
 type Drag =
   | { kind: "vertex"; id: string; index: number; points: Point[] }
   | { kind: "move"; id: string; start: Point; orig: Point[]; points: Point[] }
   | { kind: "pan"; startClient: { x: number; y: number }; startView: View }
+  | { kind: "box"; start: Point; end: Point; alt: boolean }
   // mouse released, edit sent to the engine: keep showing it until the new regions arrive
   | { kind: "pending"; id: string; points: Point[] };
 
@@ -155,6 +160,15 @@ export function FrameCanvas(props: Props) {
     const p = clampPoint(toImage(e.clientX, e.clientY), width, height);
     const s = k();
 
+    if (tool === "sam") {
+      setDrag({ kind: "box", start: p, end: p, alt: e.altKey });
+      return;
+    }
+    if (tool === "grow") {
+      props.onSeed({ kind: "grow", p });
+      return;
+    }
+
     if (tool === "polygon" || tool === "lasso") {
       if (!activeTag) {
         props.onNeedTag();
@@ -217,6 +231,8 @@ export function FrameCanvas(props: Props) {
       const dx = p.x - drag.start.x;
       const dy = p.y - drag.start.y;
       setDrag({ ...drag, points: drag.orig.map((pt) => clampPoint({ x: pt.x + dx, y: pt.y + dy }, width, height)) });
+    } else if (drag?.kind === "box") {
+      setDrag({ ...drag, end: clampPoint(p, width, height) });
     } else if (lasso) {
       const q = clampPoint(p, width, height);
       if (dist(q, lasso[lasso.length - 1]) >= LASSO_STEP_PX * s) setLasso([...lasso, q]);
@@ -226,6 +242,13 @@ export function FrameCanvas(props: Props) {
   function onMouseUp() {
     const drag = dragRef.current;
     const lasso = lassoRef.current;
+    if (drag?.kind === "box") {
+      const screenDist = dist(drag.start, drag.end) / k();
+      if (screenDist >= BOX_MIN_DRAG_PX) props.onSeed({ kind: "box", box: normBox(drag.start, drag.end) });
+      else props.onSeed({ kind: "point", p: drag.start, positive: !drag.alt });
+      setDrag(null);
+      return;
+    }
     if (drag?.kind === "vertex") {
       props.onChangePoints(drag.id, drag.points, "Move vertex");
       setDrag({ kind: "pending", id: drag.id, points: drag.points });
@@ -317,6 +340,26 @@ export function FrameCanvas(props: Props) {
         {lasso && (
           <polyline points={lasso.map((p) => `${p.x},${p.y}`).join(" ")} fill={drawColor} fillOpacity={0.15}
             stroke={drawColor} strokeWidth={2 * s} />
+        )}
+        {props.seed.preview.map((poly, i) => (
+          <polygon key={`pv${i}`} points={poly.map((p) => `${p.x},${p.y}`).join(" ")} fill={drawColor} fillOpacity={0.18}
+            stroke={drawColor} strokeWidth={2 * s} strokeDasharray={`${6 * s} ${4 * s}`} strokeLinejoin="round" />
+        ))}
+        {props.seed.inputs.map((inp, i) =>
+          inp.kind === "point" ? (
+            <circle key={`sp${i}`} cx={inp.p.x} cy={inp.p.y} r={HANDLE_PX * 1.1 * s}
+              className={inp.positive ? "seed-positive" : "seed-negative"} strokeWidth={1.5 * s} />
+          ) : (
+            <rect key={`sb${i}`} x={inp.box.x0} y={inp.box.y0} width={inp.box.x1 - inp.box.x0} height={inp.box.y1 - inp.box.y0}
+              className="seed-box" strokeWidth={2 * s} strokeDasharray={`${8 * s} ${4 * s}`} />
+          ),
+        )}
+        {drag?.kind === "box" && (() => {
+          const b = normBox(drag.start, drag.end);
+          return <rect x={b.x0} y={b.y0} width={b.x1 - b.x0} height={b.y1 - b.y0} className="seed-box" strokeWidth={2 * s} />;
+        })()}
+        {props.seed.growSeed && (
+          <circle cx={props.seed.growSeed.x} cy={props.seed.growSeed.y} r={HANDLE_PX * 1.1 * s} className="seed-positive" strokeWidth={1.5 * s} />
         )}
       </svg>
       {view.w < width && <div className="zoom-badge">{(width / view.w).toFixed(1)}× · F to fit</div>}

@@ -8,16 +8,21 @@ import {
   type ProjectSummary,
   type Region,
   type SecurityToken,
+  type SeedStatus,
 } from "../../../shared/types";
 import { ActivityMeter } from "../activity";
 import { call, EngineError } from "../engine";
 import { History, type Change } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
+import {
+  addInput, DETAIL_DEFAULT, DETAIL_MAX, DETAIL_MIN, emptyPrompt, polygonsToRegions, removeLast, samParams, samSeedInfo,
+  TOLERANCE_DEFAULT, TOLERANCE_MAX, TOLERANCE_MIN, type SamPrompt,
+} from "../seed";
 import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeline";
 import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
-import { FrameCanvas, type Tool } from "./FrameCanvas";
+import { FrameCanvas, type CanvasSeedInput, type Tool } from "./FrameCanvas";
 import { ApproachDialog, MasterUpdateDialog } from "./Labels";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
@@ -31,7 +36,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Provenance = Record<string, { tool: string; copied_from?: string }>;
+type Provenance = Record<string, { tool: string; copied_from?: string; seed?: object }>;
 
 const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "#4f6bed", "#e3008c", "#00b294"];
 
@@ -58,6 +63,18 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const meter = useRef(new ActivityMeter());
   const queue = useRef<Promise<void>>(Promise.resolve());
   const searchRef = useRef<HTMLInputElement>(null);
+  const [seedStatus, setSeedStatus] = useState<SeedStatus | null>(null);
+  const [samSize, setSamSize] = useState("auto");
+  const [prompt, setPrompt] = useState<SamPrompt>(emptyPrompt);
+  const [growSeed, setGrowSeed] = useState<Point | null>(null);
+  const [tolerance, setTolerance] = useState(TOLERANCE_DEFAULT);
+  const [detail, setDetail] = useState(DETAIL_DEFAULT);
+  const [preview, setPreview] = useState<Point[][]>([]);
+  const [reading, setReading] = useState(false);
+  const seedReq = useRef(0);
+  const waitMs = useRef(0);
+  const growAdjust = useRef(0);
+  const samUsed = useRef({ size: "", device: "" });
 
   useEffect(() => {
     // Tokens are known only for projects created with ProLabeller on this computer.
@@ -275,10 +292,129 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       .catch(handleError);
   }, [master, project.approach, project.master, handleError]);
 
+  // ---- seed tools (SAM, Grow) ---------------------------------------------------------
+  // SAM status, and the size chosen on this computer.
+  useEffect(() => {
+    void (async () => {
+      const s = await window.settings.get();
+      const size = s.samSize ?? "auto";
+      setSamSize(size);
+      try {
+        setSeedStatus(await call<SeedStatus>(size === "auto" ? "seed_status" : "seed_configure", size === "auto" ? {} : { size }));
+      } catch (e) {
+        setToast({ text: (e as Error).message, error: true });
+      }
+    })();
+  }, []);
+
+  async function chooseSamSize(size: string) {
+    setSamSize(size);
+    void window.settings.setSamSize(size);
+    try {
+      setSeedStatus(await call<SeedStatus>("seed_configure", { size }));
+    } catch (e) {
+      setToast({ text: (e as Error).message, error: true });
+    }
+  }
+
+  const seedActive = tool === "sam" || tool === "grow";
+  const seedPending = preview.length > 0 || prompt.inputs.length > 0 || growSeed !== null;
+  const resetSeed = () => {
+    seedReq.current++;
+    setPrompt(emptyPrompt);
+    setGrowSeed(null);
+    setPreview([]);
+    waitMs.current = 0;
+    growAdjust.current = 0;
+  };
+  useEffect(resetSeed, [frameKey, tool]);
+
+  // While SAM is the tool, read every frame the user stops on. The call waits 150 ms, so
+  // scrolling with the arrow keys does not queue one read per frame.
+  useEffect(() => {
+    if (tool !== "sam" || !seedStatus?.available || !video?.exists) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      setReading(true);
+      call<{ stale: boolean }>("seed_prepare", { video_id: videoId, t })
+        .then(async (r) => {
+          if (!r.stale && alive) setSeedStatus(await call<SeedStatus>("seed_status"));
+        })
+        .catch((e) => alive && setToast({ text: (e as Error).message, error: true }))
+        .finally(() => alive && setReading(false));
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      setReading(false);
+    };
+  }, [tool, frameKey, seedStatus?.available, seedStatus?.size, video?.exists]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ask the engine for the preview; the latest request wins.
+  useEffect(() => {
+    if (tool !== "sam") return;
+    if (prompt.inputs.length === 0) {
+      seedReq.current++; // an older request still in flight must not bring a preview back
+      return setPreview([]);
+    }
+    const req = ++seedReq.current;
+    const t0 = performance.now();
+    call<{ polygons: Point[][]; size: string; device: string }>("seed_sam", { video_id: videoId, t, ...samParams(prompt), detail })
+      .then((r) => {
+        if (req !== seedReq.current) return;
+        waitMs.current += performance.now() - t0;
+        samUsed.current = { size: r.size, device: r.device };
+        setPreview(r.polygons);
+        if (r.polygons.length === 0) setHint("SAM found nothing here — try another click or a box.");
+      })
+      .catch((e) => req === seedReq.current && setToast({ text: (e as Error).message, error: true }));
+  }, [prompt, detail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (tool !== "grow" || !growSeed) return;
+    const req = ++seedReq.current;
+    call<{ polygons: Point[][] }>("seed_grow", { video_id: videoId, t, seed: [growSeed.x, growSeed.y], tolerance, detail })
+      .then((r) => req === seedReq.current && setPreview(r.polygons))
+      .catch((e) => req === seedReq.current && setToast({ text: (e as Error).message, error: true }));
+  }, [growSeed, tolerance, detail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onSeed = (input: CanvasSeedInput) => {
+    if (input.kind === "grow") {
+      setGrowSeed(input.p);
+      growAdjust.current = 0;
+    } else setPrompt((pr) => addInput(pr, input));
+  };
+
+  const commitSeed = () => {
+    if (preview.length === 0) return;
+    if (!activeTag) {
+      setHint("Pick a label first (1–9, click it, or / to search) — then press Enter.");
+      return;
+    }
+    const regs = polygonsToRegions(preview, activeTag);
+    const info =
+      tool === "sam"
+        ? { tool: "sam", seed: samSeedInfo(prompt, waitMs.current, samUsed.current.size, samUsed.current.device) }
+        : { tool: "grow", seed: { tolerance, adjustments: growAdjust.current } };
+    applyChange([...regions, ...regs], `${tool === "sam" ? "SAM" : "Grow"} ${activeTag}`, Object.fromEntries(regs.map((r) => [r.id, info])));
+    resetSeed();
+  };
+
+  const undoSeedInput = () => {
+    if (tool === "sam") setPrompt((pr) => removeLast(pr));
+    else resetSeed();
+  };
+
   // ---- keyboard ------------------------------------------------------------------
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
-  const latest = useRef({ go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag });
-  latest.current = { go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag };
+  const latest = useRef({
+    go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
+    seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, seedStatus,
+  });
+  latest.current = {
+    go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
+    seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, seedStatus,
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -288,6 +424,23 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       let handled = true;
+      if (!mod && L.seedActive && L.seedPending) {
+        if (e.key === "Enter") {
+          L.commitSeed();
+          e.preventDefault();
+          return;
+        }
+        if (e.key === "Escape") {
+          L.resetSeed();
+          e.preventDefault();
+          return;
+        }
+        if (e.key === "Backspace" || e.key === "Delete") {
+          L.undoSeedInput();
+          e.preventDefault();
+          return;
+        }
+      }
       if (mod && key === "z" && e.shiftKey) L.redo();
       else if (mod && key === "z") L.undo();
       else if (mod && key === "y") L.redo();
@@ -307,6 +460,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       else if (key === "s") setTool("select");
       else if (key === "p") setTool("polygon");
       else if (key === "l") setTool("lasso");
+      else if (key === "a") {
+        if (L.seedStatus?.available) setTool("sam");
+        else setHint("SAM model not found on this computer — Grow (G) still works.");
+      } else if (key === "g") setTool("grow");
       else if (key === "c") L.copyForward(e.shiftKey);
       else if (key === "h") setShowRegions((s) => !s);
       else if (e.key === "Delete" || e.key === "Backspace") L.deleteSelected();
@@ -367,12 +524,18 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
               ["select", "Select", "S"],
               ["polygon", "Polygon", "P"],
               ["lasso", "Lasso", "L"],
+              ["sam", "SAM", "A"],
+              ["grow", "Grow", "G"],
             ] as const
-          ).map(([k, label, keyName]) => (
-            <button key={k} className={tool === k ? "selected" : ""} onClick={() => setTool(k)} title={`${label} (${keyName})`}>
-              {label}
-            </button>
-          ))}
+          ).map(([k, label, keyName]) => {
+            const off = k === "sam" && seedStatus !== null && !seedStatus.available;
+            return (
+              <button key={k} className={tool === k ? "selected" : ""} disabled={off} onClick={() => setTool(k)}
+                title={off ? "SAM model not found on this computer" : `${label} (${keyName})`}>
+                {label}
+              </button>
+            );
+          })}
         </div>
         <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame (C; Shift+C: only the active tag)">
           Copy ⇢
@@ -429,6 +592,44 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             <span className="muted">no active tag</span>
           )}
         </div>
+        {seedActive && (
+          <div className="seed-bar">
+            {tool === "sam" && (
+              <span>
+                {reading
+                  ? "Reading frame…"
+                  : seedStatus?.state === "loading"
+                    ? "Loading SAM…"
+                    : seedStatus?.device
+                      ? `SAM ${seedStatus.size} · ${seedStatus.device}${seedStatus.device === "cpu" ? " (slow mode)" : ""}`
+                      : "SAM"}
+              </span>
+            )}
+            <label>
+              Detail <input type="range" min={DETAIL_MIN} max={DETAIL_MAX} value={detail}
+                onChange={(e) => setDetail(Number(e.target.value))} onPointerUp={(e) => e.currentTarget.blur()} /> {detail}
+            </label>
+            {tool === "grow" && (
+              <label>
+                Tolerance <input type="range" min={TOLERANCE_MIN} max={TOLERANCE_MAX} value={tolerance}
+                  onChange={(e) => {
+                    setTolerance(Number(e.target.value));
+                    if (growSeed) growAdjust.current++;
+                  }}
+                  onPointerUp={(e) => e.currentTarget.blur()} /> {tolerance}
+              </label>
+            )}
+            {tool === "sam" && seedStatus && seedStatus.sizes.length > 0 && (
+              <select value={samSize} onChange={(e) => (void chooseSamSize(e.target.value), e.currentTarget.blur())}>
+                {["auto", ...seedStatus.sizes].map((s) => (
+                  <option key={s} value={s}>{s === "auto" ? "Model: auto" : `Model: ${s}`}</option>
+                ))}
+              </select>
+            )}
+            <span className="spacer" />
+            <span className="muted">Enter confirm · Esc cancel · Backspace undo last</span>
+          </div>
+        )}
         {!video?.exists ? (
           <div className="placeholder">
             Video not found on this computer.
@@ -452,6 +653,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             }
             onNeedTag={() => setHint("Choose a tag first (1–9, click it, or / to search) — then draw.")}
             onInput={() => meter.current.input()}
+            seed={{ inputs: prompt.inputs, growSeed, preview }}
+            onSeed={onSeed}
           />
         )}
         {hint && <div className="hint-bubble">{hint}</div>}
@@ -460,9 +663,13 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         <div className="shortcuts">
           {tool === "polygon"
             ? "Polygon: click vertices · click the first vertex or Enter to close · Backspace removes last · Esc cancels"
-            : tool === "lasso"
-              ? "Lasso: hold the mouse and draw the outline, release to close"
-              : "Select: click a region · drag vertices · drag the small dots to add one · Alt+click deletes a vertex · Delete removes the region"}
+            : tool === "sam"
+              ? "SAM: click = part of it · ⌥+click = not part of it · drag = box · Enter confirms with the active label"
+              : tool === "grow"
+                ? "Grow: click inside the structure · Tolerance slider widens/narrows · Enter confirms"
+                : tool === "lasso"
+                  ? "Lasso: hold the mouse and draw the outline, release to close"
+                  : "Select: click a region · drag vertices · drag the small dots to add one · Alt+click deletes a vertex · Delete removes the region"}
           {"  ·  ←/→ frame · Shift+←/→ labelled · C copy · 1–9 tag · wheel zoom · Space+drag pan · F fit · ⌘Z undo"}
         </div>
       </main>
