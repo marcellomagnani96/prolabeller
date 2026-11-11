@@ -1,0 +1,81 @@
+import cv2
+import numpy as np
+import pytest
+
+from prolabeller.seed.sam import SeedError, SamSeeder, available_sizes, models_dir, pick_device, resolve_size
+
+
+def test_available_sizes_lists_present_files_in_order(tmp_path):
+    (tmp_path / "sam2.1_hiera_base_plus.pt").write_bytes(b"x")
+    (tmp_path / "sam2.1_hiera_large.pt").write_bytes(b"x")
+    assert available_sizes(tmp_path) == ["large", "base_plus"]
+    assert available_sizes(tmp_path / "missing") == []
+
+
+def test_models_dir_env_override(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROLABELLER_MODELS_DIR", str(tmp_path))
+    assert models_dir() == tmp_path
+
+
+def test_device_env_override(monkeypatch):
+    monkeypatch.setenv("PROLABELLER_DEVICE", "cpu")
+    assert pick_device() == "cpu"
+
+
+def test_auto_prefers_large_when_accelerated_and_base_plus_on_cpu():
+    both = ["large", "base_plus"]
+    assert resolve_size("auto", "mps", both) == "large"
+    assert resolve_size("auto", "cuda", both) == "large"
+    assert resolve_size("auto", "cpu", both) == "base_plus"
+    assert resolve_size("auto", "cpu", ["large"]) == "large"  # whatever is installed
+
+
+def test_explicit_size_must_be_installed():
+    assert resolve_size("base_plus", "mps", ["large", "base_plus"]) == "base_plus"
+    with pytest.raises(SeedError):
+        resolve_size("tiny", "mps", ["large"])
+    with pytest.raises(SeedError, match="not found"):
+        resolve_size("auto", "mps", [])
+
+
+needs_weights = pytest.mark.skipif(not available_sizes(models_dir()), reason="SAM weights not installed")
+
+
+def _disk_scene():
+    img = np.zeros((256, 256, 3), np.uint8)
+    cv2.circle(img, (128, 128), 50, (255, 255, 255), -1)
+    return img, img[..., 0] > 0
+
+
+@pytest.fixture(scope="module")
+def seeder():
+    sizes = available_sizes(models_dir())
+    return SamSeeder("base_plus" if "base_plus" in sizes else sizes[0], models_dir())
+
+
+@needs_weights
+def test_click_in_the_disk_finds_the_disk(seeder):
+    img, disk = _disk_scene()
+    seeder.prepare("k1", img)
+    m = seeder.predict([[128, 128]], [1], None)
+    assert m.shape == disk.shape and (m & disk).sum() / (m | disk).sum() > 0.9
+
+
+@needs_weights
+def test_box_prompt_finds_the_disk(seeder):
+    img, disk = _disk_scene()
+    seeder.prepare("k1", img)
+    m = seeder.predict([], [], [70, 70, 186, 186])
+    assert (m & disk).sum() / (m | disk).sum() > 0.9
+
+
+@needs_weights
+def test_warm_up_at_construction_never_leaves_stale_features():
+    # A fresh seeder (warm-up just ran on a dummy image): the first prepare must encode the real
+    # frame, whatever key it uses, instead of reusing the dummy's features.
+    sizes = available_sizes(models_dir())
+    fresh = SamSeeder("base_plus" if "base_plus" in sizes else sizes[0], models_dir())
+    img, disk = _disk_scene()
+    fresh.prepare("k1", img)
+    m = fresh.predict([[128, 128]], [1], None)
+    assert m.shape == disk.shape and (m & disk).sum() / (m | disk).sum() > 0.9
