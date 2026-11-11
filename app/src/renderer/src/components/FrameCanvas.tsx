@@ -76,7 +76,11 @@ export function FrameCanvas(props: Props) {
     setDraft([]);
     setLasso(null);
   }, [tool, frame?.t]);
-  useEffect(() => setDrag(null), [regions]);
+  // The saved regions have arrived: stop showing the edit that was waiting for them. Only that; a drag in
+  // progress (box, vertex, pan) must survive whatever re-renders the editor does.
+  useEffect(() => {
+    if (dragRef.current?.kind === "pending") setDrag(null);
+  }, [regions]);
   useEffect(() => {
     if (drag?.kind !== "pending") return;
     const timer = setTimeout(() => setDrag(null), 2000); // save failed: show the real regions again

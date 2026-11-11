@@ -38,6 +38,9 @@ interface Props {
 
 type Provenance = Record<string, { tool: string; copied_from?: string; seed?: object }>;
 
+// One shared empty list: an unlabelled frame must give the canvas the same `regions` on every render.
+const NO_REGIONS: Region[] = [];
+
 const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "#4f6bed", "#e3008c", "#00b294"];
 
 export function Editor({ project, setProject, master, annotator, onClose }: Props) {
@@ -107,7 +110,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     [framesByIndex],
   );
   const current = framesByIndex.get(index) ?? null;
-  const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? [];
+  const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? NO_REGIONS;
 
   const masterTags = master && project.approach ? master.approaches[project.approach] ?? null : null;
   // Personal shortcuts are per approach (or per project folder when it has none).
