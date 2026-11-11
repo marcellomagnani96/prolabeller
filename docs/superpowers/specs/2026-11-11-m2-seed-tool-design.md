@@ -25,6 +25,8 @@ poligono VoTT normale e modificabile. Due strumenti: **SAM 2.1** (AI) e **region
 - Dopo ogni input compare l'**anteprima** tratteggiata, nel colore della label attiva.
 - **Invio** conferma: diventa poligono/i con la label attiva, editabili come in M1. **Esc** annulla,
   **Backspace** toglie l'ultimo input. Cambiare frame o strumento annulla l'anteprima non confermata.
+- Scegliere SAM o Grow toglie la selezione di una regione esistente; Backspace/Canc cancella una regione solo con lo
+  strumento Select (in SAM/Grow toglie l'ultimo input e, senza input, non fa nulla).
 - Senza label attiva, Invio non conferma e mostra "Pick a label first" (l'anteprima resta, basta scegliere
   la label e premere di nuovo Invio).
 - Slider **Detail** = numero di vertici per pezzo (predefinito 30, da 10 a 80), aggiorna l'anteprima dal vivo.
@@ -55,25 +57,53 @@ Dipendenze nuove: `torch`, `sam2` (Meta), `opencv-python-headless`. PyTorch vien
 uso di SAM**, così l'avvio dell'app resta veloce.
 
 ### RPC
-- `seed_status()` → `{device, model, ready}`.
-- `seed_prepare(video_id, t)` → avvia la lettura del frame. Lavora in un thread separato del motore: la
-  navigazione non si blocca. Una richiesta per un frame nuovo rende obsolete quelle precedenti
-  (scorrendo veloce si legge solo il frame su cui ci si ferma).
-- `seed_sam(video_id, t, points, labels, box, detail)` → `{polygons}` (attende la lettura del frame se ancora in corso).
-- `seed_grow(video_id, t, seed, tolerance, detail)` → `{polygons}`.
+- `seed_status()` → `{available, sizes, size, device, state, error}`: `available` = pesi installati, `sizes` = taglie
+  installate, `size` = "auto" finché il modello non è caricato (poi la taglia in uso), `device` = `mps`/`cuda`/`cpu`
+  (`null` finché non caricato), `state` = `idle`/`loading`/`ready`/`error`, `error` = testo dell'ultimo caricamento fallito.
+- `seed_configure(size)` → stesso formato di `seed_status`. Sceglie la taglia (`auto` o una installata) per il prossimo
+  uso; non aspetta il thread di lavoro, che cambia modello da solo.
+- `seed_prepare(video_id, t)` → `{stale: true}` oppure `{stale: false, ms, size, device}`: avvia la lettura del frame.
+  Lavora in un thread separato del motore (risposta asincrona: le risposte si abbinano per `id`): la navigazione non
+  si blocca. Una richiesta per un frame nuovo rende obsolete quelle precedenti (scorrendo veloce si legge solo il
+  frame su cui ci si ferma): quelle scartate rispondono `{stale: true}`.
+- `seed_sam(video_id, t, points, labels, box, detail)` → `{polygons, ms, size, device}` (risposta asincrona; legge il
+  frame se non è già letto). Senza punti né rettangolo: `polygons` vuoto.
+- `seed_grow(video_id, t, seed, tolerance, detail)` → `{polygons}` (sincrono; la tolleranza è limitata dal motore a
+  `[TOLERANCE_MIN, TOLERANCE_MAX]`, la UI non è considerata affidabile).
 
 Il motore restituisce poligoni, non maschere. La conferma passa dalla `set_frame_regions` esistente: il formato
 VoTT è invariato, un poligono SAM è un normale `POLYGON` con `points` e `boundingBox`.
 
+**Convenzione del contorno.** Il poligono passa per i **centri dei pixel di bordo** della maschera (+0,5 px rispetto
+all'angolo del pixel): ogni vertice è `(x + 0,5) · scala`, con la scala che porta il pixel del frame decodificato al
+pixel del video; arrotondato a 2 decimali e limitato ai bordi dell'immagine. Le coordinate sono quelle del video
+(il sistema di VoTT), non quelle del frame decodificato. È una scelta voluta e uguale per SAM e Grow: il contorno
+resta dentro l'immagine e non viene mai spostato di mezzo pixel verso l'esterno.
+
+**Decodifica video.** Il video si decodifica **solo con PyAV**; non si usa mai `cv2.VideoCapture`. OpenCV e PyAV
+includono ciascuno una copia di ffmpeg: usare entrambi per leggere video, su macOS, duplica `libavdevice` nello stesso
+processo (avviso objc `Class AVFFrameReceiver is implemented in both … cv2 … av …`). OpenCV serve solo per
+l'elaborazione delle immagini (maschere, contorni, sfocatura).
+
+**Protocollo.** Su stdout passano solo messaggi del protocollo: all'avvio `main()` sposta fd 1 e `sys.stdout` su stderr
+e tiene per sé una copia dello stdout originale, così nessun `print` di una libreria può rovinare le righe JSON.
+
 ### Errori
-- Pesi mancanti o non leggibili → `seed_status` lo dice; pulsante SAM disattivato con spiegazione
-  ("SAM model not found"). Grow resta disponibile.
+- Pesi mancanti → `seed_status` ha `available: false`; pulsante SAM e tasto `A` disattivati con spiegazione
+  ("SAM model not found"). Pesi presenti ma non leggibili → il caricamento fallisce e `seed_status` ha
+  `state: "error"` con il testo dell'errore: stessa disattivazione, con l'errore come spiegazione (l'editor aggiorna lo
+  stato dopo ogni lettura fallita; un caricamento riuscito, o un'altra taglia scelta dalla tendina, lo riabilita).
+  Grow resta disponibile.
+- Taglia ricordata non più installata → si torna ad `auto` (e si ricorda `auto`).
 - Errore durante la previsione → messaggio nell'editor, nessuna modifica al frame.
 - Nessuna rete: il motore non scarica nulla e non apre porte.
 
 ## Log (sidecar, aggregato)
 - `regions[id].tool`: anche `sam` e `grow`.
 - `regions[id].seed`: per SAM `{positive, negative, box, wait_ms, model, device}`; per Grow `{tolerance, adjustments}`.
+  `wait_ms` = attesa totale dopo ogni cambio di prompt (clic, ⌥clic, rettangolo, Backspace); le risposte dovute solo
+  al movimento dello slider Detail non contano. `adjustments` = numero di *gesti* sullo slider Tolerance dopo il
+  clic-seme (un trascinamento è un gesto, un passo da tastiera è un gesto), non il numero di valori attraversati.
 - `regions[id].edited`: già presente (M1) — dice se il poligono è stato corretto a mano dopo il seme.
 - `model` e `device` stanno nel `seed` di ogni poligono SAM: servono a confrontare i tempi tra macchine.
 

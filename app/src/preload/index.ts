@@ -21,6 +21,7 @@ const settings: SettingsApi = {
   setAnnotator: (initials) => ipcRenderer.invoke("settings:setAnnotator", initials),
   setMaster: (master) => ipcRenderer.invoke("settings:setMaster", master),
   setKeymap: (scope, keymap) => ipcRenderer.invoke("settings:setKeymap", scope, keymap),
+  setSamSize: (size) => ipcRenderer.invoke("settings:setSamSize", size),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);

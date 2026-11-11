@@ -1,0 +1,123 @@
+"""SAM 2.1 (Meta) for single frames. The only module that imports PyTorch, and only when a
+SamSeeder is created, so the engine starts fast and works without SAM installed.
+
+Weights are never downloaded by ProLabeller: they ship with the installer (M4) or, in development,
+sit in ~/.cache/prolabeller/models (PROLABELLER_MODELS_DIR overrides).
+"""
+
+import contextlib
+import os
+from pathlib import Path
+
+import numpy as np
+
+SIZES = {  # size -> (checkpoint file, config inside the sam2 package)
+    "large": ("sam2.1_hiera_large.pt", "configs/sam2.1/sam2.1_hiera_l.yaml"),
+    "base_plus": ("sam2.1_hiera_base_plus.pt", "configs/sam2.1/sam2.1_hiera_b+.yaml"),
+    "small": ("sam2.1_hiera_small.pt", "configs/sam2.1/sam2.1_hiera_s.yaml"),
+    "tiny": ("sam2.1_hiera_tiny.pt", "configs/sam2.1/sam2.1_hiera_t.yaml"),
+}
+_AUTO_ORDER = {  # most accurate first where there is acceleration, best compromise first on CPU
+    "accelerated": ["large", "base_plus", "small", "tiny"],
+    "cpu": ["base_plus", "small", "tiny", "large"],
+}
+
+
+class SeedError(Exception):
+    pass
+
+
+def models_dir() -> Path:
+    env = os.environ.get("PROLABELLER_MODELS_DIR")
+    return Path(env) if env else Path.home() / ".cache" / "prolabeller" / "models"
+
+
+def available_sizes(directory: Path) -> list[str]:
+    return [s for s, (f, _) in SIZES.items() if (Path(directory) / f).is_file()]
+
+
+def pick_device() -> str:
+    forced = os.environ.get("PROLABELLER_DEVICE")
+    if forced:
+        return forced
+    import torch
+
+    if torch.backends.mps.is_available():
+        return "mps"
+    if torch.cuda.is_available():
+        return "cuda"
+    return "cpu"
+
+
+def resolve_size(size: str, device: str, available: list[str]) -> str:
+    if not available:
+        raise SeedError(f"SAM model not found (expected weights in {models_dir()}).")
+    if size == "auto":
+        order = _AUTO_ORDER["cpu" if device == "cpu" else "accelerated"]
+        return next(s for s in order if s in available)
+    if size not in available:
+        raise SeedError(f"SAM {size} is not installed on this computer (installed: {', '.join(available)}).")
+    return size
+
+
+class SamSeeder:
+    def __init__(self, size: str, directory: Path, device: str | None = None):
+        if not available_sizes(directory):  # fail fast, without importing PyTorch
+            raise SeedError(f"SAM model not found (expected weights in {directory}).")
+        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # ops not on MPS run on CPU instead of failing
+        import torch
+        from sam2.build_sam import build_sam2
+        from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+        self.device = device or pick_device()
+        self.size = resolve_size(size, self.device, available_sizes(directory))
+        ckpt, config = SIZES[self.size]
+        self._torch = torch
+        self._predictor = SAM2ImagePredictor(build_sam2(config, str(Path(directory) / ckpt), device=self.device))
+        self._key: str | None = None
+        # Warm-up: the first set_image/predict on MPS is ~2.5 s slower (kernel compilation). Pay it here,
+        # since the seeder is loaded in the background on first SAM use, not on the user's first click.
+        dummy = np.zeros((64, 64, 3), np.uint8)
+        with torch.inference_mode(), self._context():
+            self._predictor.set_image(dummy)
+            self._predictor.predict(
+                point_coords=np.array([[32, 32]], np.float32),
+                point_labels=np.array([1], np.int32),
+                multimask_output=True,
+            )
+        self._predictor.reset_predictor()  # drop the dummy's features: predict() before prepare() must raise
+        self._key = None  # and the first real prepare() must always encode
+
+    def _context(self):
+        if self.device == "cuda":
+            return self._torch.autocast("cuda", dtype=self._torch.bfloat16)
+        return contextlib.nullcontext()
+
+    def prepare(self, key: str, rgb: np.ndarray) -> None:
+        """Read (encode) the frame once; clicks on the same frame reuse it."""
+        if key == self._key:
+            return
+        # set_image() resets the predictor before encoding: if it fails, the old frame is gone too, so the old
+        # key must not survive (a later prepare() of that frame would otherwise be skipped).
+        self._key = None
+        with self._torch.inference_mode(), self._context():
+            self._predictor.set_image(np.ascontiguousarray(rgb))
+        self._synchronize()  # GPU work is queued: wait, so "frame read" really means read (and timings are honest)
+        self._key = key
+
+    def _synchronize(self) -> None:
+        if self.device.startswith("mps"):
+            self._torch.mps.synchronize()
+        elif self.device.startswith("cuda"):
+            self._torch.cuda.synchronize()
+
+    def predict(self, points: list[list[float]], labels: list[int], box: list[float] | None) -> np.ndarray:
+        multimask = len(points) == 1 and box is None  # a single click is ambiguous: take SAM's best guess
+        with self._torch.inference_mode(), self._context():
+            masks, scores, _ = self._predictor.predict(
+                point_coords=np.array(points, np.float32) if points else None,
+                point_labels=np.array(labels, np.int32) if points else None,
+                box=np.array(box, np.float32) if box is not None else None,
+                multimask_output=multimask,
+            )
+        return masks[int(np.argmax(scores))] > 0

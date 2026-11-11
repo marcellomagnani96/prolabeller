@@ -100,6 +100,16 @@ export interface DialogsApi {
   openSpreadsheet(title: string): Promise<string | null>;
 }
 
+/** State of the SAM seed service as the engine reports it (`seed_status`). */
+export interface SeedStatus {
+  available: boolean; // SAM weights installed
+  sizes: string[]; // installed sizes, e.g. ["large", "base_plus"]
+  size: string; // "auto" until loaded, then the size in use
+  device: string | null; // "mps" | "cuda" | "cpu" once loaded
+  state: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+}
+
 export interface SettingsApi {
   get(): Promise<AppSettings>;
   rememberProject(folder: string, name: string): Promise<void>;
@@ -108,6 +118,7 @@ export interface SettingsApi {
   setAnnotator(initials: string): Promise<void>;
   setMaster(master: Master): Promise<void>;
   setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
+  setSamSize(size: string): Promise<void>;
 }
 
 export interface AppSettings {
@@ -117,5 +128,6 @@ export interface AppSettings {
   annotator: string | null; // initials of the person using this computer
   master: Master | null; // label master imported on this computer
   keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
+  samSize?: string; // SAM size chosen on this computer ("auto" by default)
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
 }

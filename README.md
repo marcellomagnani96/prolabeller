@@ -16,9 +16,22 @@ Videos, frames, real projects and case IDs **never** go into git (see `.gitignor
 Tests on real data read the folder from `PROLABELLER_GOLDEN_DIR` and are skipped otherwise.
 
 ## Development
+
+### Python environment (once, before the first `uv sync`)
+The repo sits in an iCloud-synced folder, and the engine virtualenv is large (PyTorch: over 1 GB), so it lives
+outside the repo, in `~/.cache/prolabeller/engine-venv`, and `engine/.venv` is a symlink to it. Create it
+**before** running `uv sync` for the first time (on a fresh clone a plain `uv sync` would build a real `.venv`
+inside iCloud):
 ```bash
 cd engine
-uv sync
+uv venv ~/.cache/prolabeller/engine-venv --python 3.13
+rm -rf .venv && ln -s ~/.cache/prolabeller/engine-venv .venv
+uv sync                                 # keeps the symlink; later, rerun it after pulling dependency changes
+```
+
+### Tests
+```bash
+cd engine
 PYTHONPATH=src uv run pytest            # unit tests (synthetic data only)
 
 # acceptance tests on real VoTT projects (never committed):
@@ -32,8 +45,21 @@ compares against ProLabeller output; the other case still holds the original VoT
 
 Exports never overwrite: an existing `vott-json-export` is renamed `vott-json-export.previous-<timestamp>`.
 
-`PYTHONPATH=src` is needed on macOS when the repo sits in an iCloud-synced folder: `.venv` gets the
-"hidden" flag and Python 3.13 ignores hidden `.pth` files (the editable install).
+`PYTHONPATH=src` was needed when `.venv` sat inside the iCloud-synced repo (it gets the "hidden" flag and
+Python 3.13 ignores hidden `.pth` files, i.e. the editable install). With the environment outside the repo it
+is normally redundant, but harmless.
+
+### SAM weights (dev)
+The seed tool (M2) uses SAM 2.1. PyTorch, SAM 2 (pinned to a commit) and OpenCV are normal engine dependencies
+(installed by `uv sync` in the environment above); the model weights (about 1.2 GB) are not in git and live
+outside the repo:
+```bash
+mkdir -p ~/.cache/prolabeller/models && cd ~/.cache/prolabeller/models
+for f in sam2.1_hiera_large.pt sam2.1_hiera_base_plus.pt; do
+  curl -fL -o "$f.part" "https://dl.fbaipublicfiles.com/segment_anything_2/092824/$f" && mv "$f.part" "$f"
+done
+ls -lh
+```
 
 ### Desktop app
 ```bash
@@ -45,6 +71,21 @@ npm run typecheck
 ```
 Dev smoke run (opens a project, takes screenshots, quits):
 `PROLABELLER_OPEN=<project folder> PROLABELLER_SMOKE_DIR=<out dir> npx electron-vite preview`
+
+**Seed tools (M2).** `A` = SAM 2.1: click marks part of the structure, ⌥+click marks what is not part of it,
+drag draws a box. `G` = Grow: click inside the structure and adjust the Tolerance slider. The Detail slider sets
+the vertices per polygon. Enter confirms the seed with the active label, Esc cancels, Backspace removes the last
+input. The SAM bar has a model dropdown (`auto` or an installed size), remembered per computer. `auto` uses
+large with Apple GPU (MPS) or NVIDIA (CUDA), and base+ on CPU only. Weights are read from
+`~/.cache/prolabeller/models` (override with `PROLABELLER_MODELS_DIR`, see [SAM weights (dev)](#sam-weights-dev));
+the app never downloads them. `PROLABELLER_DEVICE=cpu` simulates a computer without acceleration.
+Timing (prints numbers only, saves nothing): `cd engine && PYTHONPATH=src uv run python scripts/bench_sam.py auto cpu`
+uses synthetic frames; with `PROLABELLER_BENCH_VIDEO=<video>` it uses real frames.
+Requirements: the engine depends on PyTorch, whose macOS wheels exist for Apple Silicon (macOS 14+) only, so
+Intel Macs are not supported for now (`uv sync` fails there; M4 may make PyTorch optional so that Grow alone could
+run); Windows and NVIDIA packaging comes in M4. On macOS the engine log may show an objc warning
+`Class AVFFrameReceiver is implemented in both … cv2 … av …`: it is known and harmless (OpenCV and PyAV each
+bundle ffmpeg; ProLabeller decodes video with PyAV only and never uses `cv2.VideoCapture`).
 
 Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
 videos) live in Electron's userData folder, never in project folders.

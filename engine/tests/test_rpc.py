@@ -15,8 +15,8 @@ ENGINE_SRC = Path(__file__).resolve().parents[1] / "src"
 class Engine:
     """Drive the engine exactly like the Electron app does: JSON lines over stdin/stdout."""
 
-    def __init__(self):
-        env = {**os.environ, "PYTHONPATH": str(ENGINE_SRC)}
+    def __init__(self, env: dict | None = None):
+        env = {**os.environ, "PYTHONPATH": str(ENGINE_SRC), **(env or {})}
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "prolabeller.rpc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, env=env,
@@ -175,3 +175,40 @@ def test_add_tag(engine, tmp_path, gray_video):
     assert "error" in engine.call("add_tag", name="  ", color="#000000")
     data = json.loads((folder / "Synthetic Case.vott").read_text())
     assert data["tags"][-1]["name"] == "SSV"
+
+
+def test_seed_over_stdio_without_weights(tmp_path, gray_video):
+    e = Engine(env={"PROLABELLER_MODELS_DIR": str(tmp_path / "no-models")})
+    try:
+        status = e.call("seed_status")["result"]
+        assert status["available"] is False and status["state"] == "idle"
+        folder = build_vott_project(tmp_path / "t", gray_video)
+        vid = e.call("open_project", folder=str(folder))["result"]["videos"][0]["id"]
+        grown = e.call("seed_grow", video_id=vid, t=1.0, seed=[10, 10], tolerance=10, detail=30)["result"]
+        assert len(grown["polygons"]) == 1
+        err = e.call("seed_prepare", video_id=vid, t=1.0)["error"]
+        assert "SAM model not found" in err["message"]
+    finally:
+        e.close()
+
+
+def test_stray_prints_never_reach_the_protocol_stream():
+    # A library that print()s (or a C extension that write()s to fd 1) must not corrupt the JSON lines the app
+    # reads. Run the real main() in a child process whose ping() is made noisy, and look at what arrives on stdout.
+    script = (
+        "import os, prolabeller.rpc as rpc\n"
+        "ping = rpc.Session.ping\n"
+        "def noisy(self):\n"
+        "    print('python-level noise')\n"
+        "    os.write(1, b'native-level noise\\n')\n"
+        "    return ping(self)\n"
+        "rpc.Session.ping = noisy\n"
+        "rpc.main()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(ENGINE_SRC)}
+    done = subprocess.run([sys.executable, "-c", script], input=json.dumps({"id": 1, "method": "ping"}) + "\n",
+                          capture_output=True, text=True, env=env, timeout=30)
+    assert done.returncode == 0
+    lines = done.stdout.splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["result"]["engine"] == "prolabeller"  # only the reply
+    assert "python-level noise" in done.stderr and "native-level noise" in done.stderr  # it went to the log
