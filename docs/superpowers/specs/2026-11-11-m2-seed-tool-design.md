@@ -10,9 +10,9 @@ poligono VoTT normale e modificabile. Due strumenti: **SAM 2.1** (AI) e **region
 | Tema | Decisione |
 |---|---|
 | Hardware fellow | Soprattutto Mac Apple Silicon; una minoranza di portatili solo CPU. |
-| Modello | SAM 2.1 **large** con MPS o CUDA; **base+** sulla sola CPU (se le misure dicono che è troppo lento → small, segnalandolo). Tendina nelle impostazioni per cambiare taglia a mano. |
+| Modello | SAM 2.1 **large** con MPS o CUDA; **base+** sulla sola CPU (se le misure dicono che è troppo lento → small, segnalandolo). Tendina nella barra dello strumento SAM per cambiare taglia a mano (mostra solo le taglie installate; scelta ricordata sul computer). |
 | Libreria | Libreria ufficiale Meta `sam2` su PyTorch (la stessa servirà alla propagazione video in M3). Scartati: `transformers` (nessun vantaggio), ONNX/CoreML (propagazione video difficile da convertire). |
-| Pesi | **Inclusi nel pacchetto** (installer M4): funziona offline, non dipende da server esterni, tutti usano lo stesso modello (confrontabilità per il paper). In sviluppo: scaricati una volta in `engine/models/`, esclusa da git. Nessun download dall'app. |
+| Pesi | **Inclusi nel pacchetto** (installer M4): funziona offline, non dipende da server esterni, tutti usano lo stesso modello (confrontabilità per il paper). Dimensioni circa: large 860 MB, base+ 310 MB (installer ≈ +1,2 GB). In sviluppo: scaricati una volta in `~/.cache/prolabeller/models/` (fuori dal repo e fuori da iCloud; `PROLABELLER_MODELS_DIR` per cambiarla, l'installer M4 la userà). Nessun download dall'app. |
 | Prompt SAM | Clic positivi, clic negativi, **rettangolo**. "Rifinisci un poligono esistente con SAM" rimandato a M3. |
 | Region growing | Strumento completo accanto a SAM (non solo ripiego). |
 
@@ -73,9 +73,9 @@ VoTT è invariato, un poligono SAM è un normale `POLYGON` con `points` e `bound
 
 ## Log (sidecar, aggregato)
 - `regions[id].tool`: anche `sam` e `grow`.
-- `regions[id].seed`: per SAM `{positive, negative, box, wait_ms}`; per Grow `{tolerance, adjustments}`.
+- `regions[id].seed`: per SAM `{positive, negative, box, wait_ms, model, device}`; per Grow `{tolerance, adjustments}`.
 - `regions[id].edited`: già presente (M1) — dice se il poligono è stato corretto a mano dopo il seme.
-- Per frame e annotatore: `model` e `device` usati, per confrontare i tempi tra macchine.
+- `model` e `device` stanno nel `seed` di ogni poligono SAM: servono a confrontare i tempi tra macchine.
 
 ## Test
 - **Automatici, immagini sintetiche (nessun dato paziente)**:
