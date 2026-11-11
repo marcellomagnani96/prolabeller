@@ -1,4 +1,5 @@
 from concurrent.futures import Future
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -121,3 +122,37 @@ def test_cancelled_work_becomes_an_error_reply(session):
     cancelled.cancel()
     got = reply.result(5)
     assert got["id"] == 11 and "error" in got
+
+
+def test_seed_polygons_are_saved_and_exported_like_m1_polygons(session):
+    """grow -> save with provenance (what the editor does on Enter) -> export: a plain VoTT POLYGON, plus the log."""
+    import json
+
+    from prolabeller.jsonio import read_json
+    from prolabeller.vott.edit import make_region
+
+    vid = video_id(session)
+    grown = handle(session, {"id": 1, "method": "seed_grow",
+                             "params": {"video_id": vid, "t": 3.0, "seed": [100, 100], "tolerance": 10, "detail": 12}})
+    [polygon] = grown["result"]["polygons"]
+    region = make_region("FD", polygon, region_id="seedRegion1")
+    seed = {"tolerance": 10, "adjustments": 2}
+    saved = session.set_frame_regions(vid, 3.0, [region], annotator="MM",
+                                      provenance={"seedRegion1": {"tool": "grow", "seed": seed}})["frame"]
+
+    exported = session.export()
+    assert exported["count"] == 3  # the two tagged frames of the fixture + this one
+    data = read_json(Path(exported["path"]))
+    out = data["assets"][saved["id"]]["regions"]
+    assert out == saved["regions"] == [region]  # exactly what was saved, nothing added or lost
+    [r] = out
+    assert r["type"] == "POLYGON" and r["tags"] == ["FD"] and len(r["points"]) == len(polygon) >= 3
+    assert r["points"] == polygon
+    xs, ys = [p["x"] for p in r["points"]], [p["y"] for p in r["points"]]
+    assert r["boundingBox"] == {"left": min(xs), "top": min(ys), "width": max(xs) - min(xs), "height": max(ys) - min(ys)}
+    assert 0 <= min(xs) and max(xs) <= 320 and 0 <= min(ys) and max(ys) <= 240  # inside the image
+
+    side = json.loads((session.project.folder / "Synthetic Case.prolabeller.json").read_text())
+    assert side["regions"]["seedRegion1"] | {"created": None} == {
+        "frame": saved["id"], "by": "MM", "tool": "grow", "created": None, "copied_from": None,
+        "edited": False, "edited_by": [], "seed": seed}

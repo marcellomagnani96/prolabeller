@@ -6,12 +6,14 @@ Error codes: ``project_changed`` (another program saved the project: call reload
 
 Slow methods (seed_prepare, seed_sam) reply later, possibly after newer requests: match replies by id.
 
-stdout carries only protocol messages; logs go to stderr. No network sockets.
+stdout carries only protocol messages (main() sends anything else, even a library's stray print, to stderr);
+logs go to stderr. No network sockets.
 """
 
 import base64
 import json
 import logging
+import os
 import sys
 import threading
 import traceback
@@ -292,14 +294,19 @@ def handle(session: Session, request: dict) -> dict | Future:
 
 
 def main() -> None:
+    # The protocol keeps a private copy of the real stdout; fd 1 and sys.stdout then point at stderr, so a stray
+    # print() (Python) or write(1, ...) (native code in a library) can never corrupt the JSON lines.
+    proto = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[engine] %(levelname)s %(message)s")
     session = Session()
     lock = threading.Lock()  # replies come from the main thread and from the seed worker
 
     def send(response: dict) -> None:
         with lock:
-            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            proto.write(json.dumps(response, ensure_ascii=False) + "\n")
+            proto.flush()
 
     for line in sys.stdin:
         line = line.strip()

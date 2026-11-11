@@ -190,3 +190,25 @@ def test_seed_over_stdio_without_weights(tmp_path, gray_video):
         assert "SAM model not found" in err["message"]
     finally:
         e.close()
+
+
+def test_stray_prints_never_reach_the_protocol_stream():
+    # A library that print()s (or a C extension that write()s to fd 1) must not corrupt the JSON lines the app
+    # reads. Run the real main() in a child process whose ping() is made noisy, and look at what arrives on stdout.
+    script = (
+        "import os, prolabeller.rpc as rpc\n"
+        "ping = rpc.Session.ping\n"
+        "def noisy(self):\n"
+        "    print('python-level noise')\n"
+        "    os.write(1, b'native-level noise\\n')\n"
+        "    return ping(self)\n"
+        "rpc.Session.ping = noisy\n"
+        "rpc.main()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(ENGINE_SRC)}
+    done = subprocess.run([sys.executable, "-c", script], input=json.dumps({"id": 1, "method": "ping"}) + "\n",
+                          capture_output=True, text=True, env=env, timeout=30)
+    assert done.returncode == 0
+    lines = done.stdout.splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["result"]["engine"] == "prolabeller"  # only the reply
+    assert "python-level noise" in done.stderr and "native-level noise" in done.stderr  # it went to the log

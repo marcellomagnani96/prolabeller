@@ -97,6 +97,9 @@ class SamSeeder:
         """Read (encode) the frame once; clicks on the same frame reuse it."""
         if key == self._key:
             return
+        # set_image() resets the predictor before encoding: if it fails, the old frame is gone too, so the old
+        # key must not survive (a later prepare() of that frame would otherwise be skipped).
+        self._key = None
         with self._torch.inference_mode(), self._context():
             self._predictor.set_image(np.ascontiguousarray(rgb))
         self._synchronize()  # GPU work is queued: wait, so "frame read" really means read (and timings are honest)

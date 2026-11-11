@@ -82,3 +82,35 @@ def test_warm_up_leaves_no_image_set():
     fresh.prepare("k1", img)
     m = fresh.predict([[128, 128]], [1], None)
     assert m.shape == disk.shape and (m & disk).sum() / (m | disk).sum() > 0.9
+
+
+class _FlakyPredictor:
+    """Stands in for SAM2ImagePredictor: set_image can be made to fail, like on an out-of-memory frame."""
+
+    def __init__(self):
+        self.fail = False
+        self.encoded = []
+
+    def set_image(self, image):
+        if self.fail:
+            raise RuntimeError("encoder failed")
+        self.encoded.append(image.shape)
+
+
+def test_failed_prepare_forgets_the_previous_frame():
+    # If encoding a new frame fails, the predictor no longer holds the old frame either: the old key must not
+    # make a later prepare() of that old frame a no-op ("An image must be set" on the next click).
+    import torch
+
+    seeder = SamSeeder.__new__(SamSeeder)  # no weights, no model: only prepare()'s bookkeeping is under test
+    seeder.device, seeder._torch, seeder._predictor, seeder._key = "cpu", torch, _FlakyPredictor(), None
+    img = np.zeros((8, 8, 3), np.uint8)
+    seeder.prepare("old", img)
+    assert seeder._key == "old" and len(seeder._predictor.encoded) == 1
+    seeder._predictor.fail = True
+    with pytest.raises(RuntimeError, match="encoder failed"):
+        seeder.prepare("new", img)
+    assert seeder._key is None
+    seeder._predictor.fail = False
+    seeder.prepare("old", img)  # must encode again, not trust the stale key
+    assert len(seeder._predictor.encoded) == 2 and seeder._key == "old"
