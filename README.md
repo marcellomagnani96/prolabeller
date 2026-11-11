@@ -81,10 +81,11 @@ large with Apple GPU (MPS) or NVIDIA (CUDA), and base+ on CPU only. Weights are 
 the app never downloads them. `PROLABELLER_DEVICE=cpu` simulates a computer without acceleration.
 Timing (prints numbers only, saves nothing): `cd engine && PYTHONPATH=src uv run python scripts/bench_sam.py auto cpu`
 uses synthetic frames; with `PROLABELLER_BENCH_VIDEO=<video>` it uses real frames.
-Requirements: PyTorch needs macOS 14+ on Apple Silicon (Intel Macs can use Grow only); Windows and NVIDIA
-packaging comes in M4. On macOS the engine log may show an objc warning `Class AVFFrameReceiver is implemented in
-both … cv2 … av …`: it is known and harmless (OpenCV and PyAV each bundle ffmpeg; ProLabeller uses neither
-library's capture devices).
+Requirements: the engine depends on PyTorch, whose macOS wheels exist for Apple Silicon (macOS 14+) only, so
+Intel Macs are not supported for now (`uv sync` fails there; M4 may make PyTorch optional so that Grow alone could
+run); Windows and NVIDIA packaging comes in M4. On macOS the engine log may show an objc warning
+`Class AVFFrameReceiver is implemented in both … cv2 … av …`: it is known and harmless (OpenCV and PyAV each
+bundle ffmpeg; ProLabeller decodes video with PyAV only and never uses `cv2.VideoCapture`).
 
 Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
 videos) live in Electron's userData folder, never in project folders.
