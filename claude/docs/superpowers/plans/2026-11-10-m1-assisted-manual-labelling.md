@@ -6,7 +6,7 @@
 
 **Architecture:** The engine owns all writes. The UI edits the region list of one frame and sends it whole (`set_frame_regions`); the engine updates `.vott`, `<id>-asset.json` and the sidecar exactly the way VoTT's editor does. Undo/redo lives in the UI as a stack of per-frame snapshots, each applied through the same call. Before every write the engine checks the files were not modified by another program (VoTT) since it read them.
 
-**Spec:** `docs/spec.md` · `docs/vott-format.md` · M0 plan.
+**Spec:** `../human/PLAN.md` · `docs/vott-format.md` · M0 plan.
 
 ## Decisions (grilling 2026-11-10)
 - Label master = Excel template with fixed columns `approach · acronym · full name · category · color`; the current pterional sheet is converted to it (yellow → `target`, second colour → `instrument`, rest → `other`).

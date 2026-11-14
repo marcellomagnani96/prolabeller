@@ -1,6 +1,6 @@
 # M2 — Strumento seme (SAM 2.1 + region growing) — Design
 
-Stato: approvato in chat il 2026-11-11 (brainstorming). Specifica generale: `docs/spec.md`.
+Stato: approvato in chat il 2026-11-11 (brainstorming). Specifica generale: `../human/PLAN.md`.
 
 ## Obiettivo
 Contornare una struttura con pochi clic invece di disegnarla vertice per vertice, ottenendo un
@@ -37,7 +37,7 @@ poligono VoTT normale e modificabile. Due strumenti: **SAM 2.1** (AI) e **region
 - Slider **Tolerance** dal vivo; slider **Detail** condiviso con SAM. Un nuovo clic sostituisce il seme.
 - Invio / Esc / Undo come SAM.
 
-### Convenzioni applicate automaticamente (da `docs/spec.md`)
+### Convenzioni applicate automaticamente (da `../human/PLAN.md`)
 - Struttura spezzata → più poligoni con la stessa label.
 - Buchi piccoli chiusi (VoTT non supporta buchi); i buchi grandi vengono chiusi anch'essi, perché un poligono
   VoTT non può averne: il contorno è sempre quello esterno.

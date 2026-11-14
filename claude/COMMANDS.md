@@ -1,15 +1,23 @@
-# ProLabeller
+# ProLabeller — commands
 
 Labeling tool for intraoperative video, built for the AENEAS project and **compatible with VoTT 2.2.0**
 (it reads and writes the same project files and produces the same export).
 
-- Specification: [`docs/spec.md`](docs/spec.md)
+All commands below start from this folder (`claude/`). The map of the project is in
+[`../human/README.md`](../human/README.md). Kept up to date every time a script or command changes.
+
+```bash
+cd ~/Desktop/Progetti/"AI - artificial intelligence & software"/"AI-06 · ProLabeller"/claude
+```
+
+- Specification and milestones: [`../human/PLAN.md`](../human/PLAN.md)
 - VoTT format contract: [`docs/vott-format.md`](docs/vott-format.md)
 - Plans: [`docs/superpowers/plans/`](docs/superpowers/plans/)
 
 ## Layout
 - `engine/` — Python engine (VoTT format, video decoding, export, later AI). Managed with `uv`.
 - `app/` — Electron desktop app (UI). Talks to the engine over stdio, no network ports.
+  The app finds the engine as `../engine` next to it, so the two folders stay side by side.
 
 ## Patient data
 Videos, frames, real projects and case IDs **never** go into git (see `.gitignore`).
@@ -28,6 +36,8 @@ uv venv ~/.cache/prolabeller/engine-venv --python 3.13
 rm -rf .venv && ln -s ~/.cache/prolabeller/engine-venv .venv
 uv sync                                 # keeps the symlink; later, rerun it after pulling dependency changes
 ```
+If the project folder is moved or renamed, run `uv sync --reinstall` in `engine/`: the environment's commands
+(`pytest`, `prolabeller-engine`) remember the old path of the folder and stop working until then.
 
 ### Tests
 ```bash

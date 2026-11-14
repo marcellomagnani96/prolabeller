@@ -7,7 +7,7 @@
 *.jpg
 *.jpeg
 *.png
-!app/resources/*.png
+!claude/app/resources/*.png
 *.vott
 *-asset.json
 *.prolabeller.json

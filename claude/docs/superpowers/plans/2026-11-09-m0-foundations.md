@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.13, uv, PyAV, NumPy, Pillow, cryptography, pytest · Node 25, Electron, electron-vite, React, TypeScript, vitest.
 
-**Spec:** `docs/spec.md`, format contract `docs/vott-format.md`.
+**Spec:** `../human/PLAN.md`, format contract `docs/vott-format.md`.
 
 ## Global Constraints
 - Output must be VoTT 2.2.0-compatible exactly as in `docs/vott-format.md`; serialization `json.dumps(obj, indent=4, ensure_ascii=False)`, no trailing newline.
