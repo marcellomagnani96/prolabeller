@@ -97,3 +97,96 @@ def test_cancel_reports_cancelled(session):
     session.seed.stopped = True
     r = call(session, "propagate_start", video_id=vid(session), mode="frame", t=0.0, direction=1, n=3, tags=["FD"])
     assert r == {"cancelled": True}
+
+
+def started(s, **kw):
+    params = {"video_id": vid(s), "mode": "interval", "t_start": 0.0, "t_end": 0.4, "tags": ["FD"], **kw}
+    return call(s, "propagate_start", **params)["run_id"]
+
+
+def frames_by_index(s):
+    return {round(f["timestamp"] * 15): f for f in s.summary()["frames"][vid(s)]}
+
+
+def test_apply_writes_vott_polygons_marked_todo(session):
+    r = call(session, "propagate_apply", run_id=started(session), annotator="MM")
+    assert r["written"] == 5
+    fr = frames_by_index(session)
+    for i in range(1, 6):
+        assert fr[i]["review"]["state"] == "todo" and fr[i]["regions"][0]["type"] == "POLYGON"
+        assert fr[i]["regions"][0]["tags"] == ["FD"]
+    assert fr[0]["review"] is None and fr[6]["review"] is None  # user frames untouched
+    rid = fr[3]["regions"][0]["id"]
+    assert session.sidecar.data["regions"][rid]["tool"] == "propagated"
+
+
+def test_a_user_frame_drawn_meanwhile_is_never_overwritten(session):
+    run_id = started(session)
+    session.set_frame_regions(vid(session), 0.2, [polygon("FD", 1, 1, 5, 5, "mine")], annotator="MM")  # index 3
+    call(session, "propagate_apply", run_id=run_id)
+    assert frames_by_index(session)[3]["regions"][0]["id"] == "mine"
+
+
+def test_editing_a_propagated_frame_marks_it_corrected(session):
+    call(session, "propagate_apply", run_id=started(session))
+    session.set_frame_regions(vid(session), 0.2, [polygon("FD", 1, 1, 5, 5, "fix")], annotator="MM")
+    assert frames_by_index(session)[3]["review"]["state"] == "corrected"
+
+
+def test_accept_reject_and_restore(session):
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=vid(session), t=1 / 15, state="accepted", annotator="MM")
+    before = frames_by_index(session)[2]["regions"]
+    call(session, "set_review_state", video_id=vid(session), t=2 / 15, state="rejected", annotator="MM")
+    fr = frames_by_index(session)
+    assert fr[1]["review"]["state"] == "accepted" and fr[2]["review"]["state"] == "rejected" and fr[2]["regions"] == []
+    call(session, "set_review_state", video_id=vid(session), t=2 / 15, state="todo", regions=before)
+    assert frames_by_index(session)[2]["regions"] == before
+
+
+def test_accepted_frames_become_anchors(session):
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=vid(session), t=3 / 15, state="accepted")
+    p = call(session, "propagate_plan", video_id=vid(session), mode="interval", t_start=0.0, t_end=0.4)
+    assert p["frames"] == 4  # 1-2 and 4-5: frame 3 is now one of the user's
+
+
+def test_rejected_frames_are_filled_again_by_a_new_propagation(session):
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=vid(session), t=2 / 15, state="rejected")
+    call(session, "propagate_apply", run_id=started(session))
+    assert frames_by_index(session)[2]["review"]["state"] == "todo" and frames_by_index(session)[2]["regions"]
+
+
+def test_undo_removes_only_frames_not_reviewed_since(session):
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id)
+    call(session, "set_review_state", video_id=vid(session), t=1 / 15, state="accepted")
+    r = call(session, "propagate_undo", run_id=run_id)
+    assert r["removed"] == 4
+    fr = frames_by_index(session)
+    assert fr[1]["review"]["state"] == "accepted" and fr[1]["regions"]
+    assert fr[2]["review"] is None and fr[2]["regions"] == []
+
+
+def test_promote_accepts_the_frame_and_redoes_its_neighbours(session):
+    call(session, "propagate_apply", run_id=started(session))
+    r = call(session, "propagate_start", video_id=vid(session), mode="promote", t=3 / 15, tags=["FD"])
+    assert r["frames"] == 4
+    call(session, "propagate_apply", run_id=r["run_id"])
+    fr = frames_by_index(session)
+    assert fr[3]["review"]["state"] == "accepted"
+    assert fr[2]["review"]["run"] == r["run_id"] and fr[4]["review"]["run"] == r["run_id"]
+
+
+def test_export_reviewed_only_leaves_todo_frames_out_and_is_remembered(session, monkeypatch):
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=vid(session), t=1 / 15, state="accepted")
+    seen = {}
+    monkeypatch.setattr("prolabeller.rpc.export_vott_json", lambda p, video_paths, exclude: seen.update(
+        exclude=set(exclude)) or type("R", (), {"json_path": "x", "count": 0, "previous": None})())
+    r = call(session, "export", include_unreviewed=False)
+    assert len(seen["exclude"]) == 4 and r["excluded"] == 4
+    assert session.sidecar.data["export_unreviewed"] is False
+    call(session, "export")
+    assert len(seen["exclude"]) == 4  # remembered

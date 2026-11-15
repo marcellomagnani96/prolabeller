@@ -11,6 +11,7 @@ logs go to stderr. No network sockets.
 """
 
 import base64
+import copy
 import json
 import logging
 import os
@@ -31,7 +32,7 @@ from .seed.sam import SeedError
 from .seed.service import SeedService
 from .sidecar import Sidecar
 from .video.frames import FrameReader, encode_jpeg, grid, probe
-from .vott.edit import new_region_id, set_frame_regions
+from .vott.edit import make_region, new_region_id, set_frame_regions
 from .vott.export import ExportError, export_vott_json
 from .vott.ids import file_uri_to_path, make_frame_asset, snap_timestamp
 from .vott.project import ProjectChangedError, ProjectError, VottProject, create_project, load_project
@@ -194,8 +195,9 @@ class Session:
         p.save_vott()
         return self.summary()
 
-    def set_frame_regions(self, video_id: str, t: float, regions: list[dict], annotator: str = "",
-                          provenance: dict | None = None, stats: dict | None = None) -> dict:
+    def _write_frame(self, video_id: str, t: float, regions: list[dict], annotator: str,
+                     provenance: dict, stats: dict | None) -> tuple[str, list[dict]]:
+        """Write one frame (VoTT files + region provenance); the caller saves the sidecar."""
         p = self._require_project()
         if video_id not in p.data["assets"]:
             raise RpcError(f"unknown video {video_id}")
@@ -204,7 +206,16 @@ class Session:
         frame_id = set_frame_regions(p, video_id, t, regions)
         self.sidecar.record_frame(frame_id, old=old, new=regions, annotator=annotator,
                                   provenance=provenance or {}, stats=stats)
+        return frame_id, old
+
+    def set_frame_regions(self, video_id: str, t: float, regions: list[dict], annotator: str = "",
+                          provenance: dict | None = None, stats: dict | None = None) -> dict:
+        frame_id, old = self._write_frame(video_id, t, regions, annotator, provenance or {}, stats)
+        review = self.sidecar.review(frame_id)
+        if review and review["state"] != "corrected" and old != regions:
+            self.sidecar.set_review_state(frame_id, "corrected", annotator)  # hand edit of a propagated frame
         self.sidecar.save()
+        p = self.project
         return {"frame": self._frame_info(p.data["assets"][frame_id]),
                 "video_state": p.data["assets"][video_id]["state"]}
 
@@ -230,10 +241,17 @@ class Session:
         return {"t": ts, "width": rgb.shape[1], "height": rgb.shape[0],
                 "jpeg_b64": base64.b64encode(jpeg).decode("ascii")}
 
-    def export(self) -> dict:
+    def export(self, include_unreviewed: bool | None = None) -> dict:
         p = self._require_project()
-        r = export_vott_json(p, video_paths=self.video_paths)
-        return {"path": str(r.json_path), "count": r.count, "previous": str(r.previous) if r.previous else None}
+        if include_unreviewed is None:
+            include_unreviewed = self.sidecar.data["export_unreviewed"]
+        else:
+            self.sidecar.data["export_unreviewed"] = bool(include_unreviewed)
+            self.sidecar.save()
+        exclude = set() if include_unreviewed else self.sidecar.unreviewed()
+        r = export_vott_json(p, video_paths=self.video_paths, exclude=exclude)
+        return {"path": str(r.json_path), "count": r.count, "previous": str(r.previous) if r.previous else None,
+                "excluded": len(exclude)}
 
     # --- seed tools (M2) -----------------------------------------------------
     def seed_status(self) -> dict:
@@ -349,6 +367,74 @@ class Session:
 
         return self.seed.propagate(work)
 
+    def propagate_apply(self, run_id: str, annotator: str = "") -> dict:
+        run = self._pending.pop(run_id, None)
+        if run is None:
+            raise RpcError("This propagation is no longer available: run it again.")
+        vid = run["video_id"]
+        anchors = self._anchors(vid)
+        snapshot = []  # (frame id, t, regions before, review before)
+        if run["promoted"] is not None:
+            fid = self._frame_id(vid, run["promoted"])
+            review = self.sidecar.review(fid)
+            if review and review["state"] in ("todo", "rejected"):
+                snapshot.append((fid, self._grid_t(run["promoted"]), None, copy.deepcopy(review)))
+                self.sidecar.set_review_state(fid, "accepted", annotator)
+        written = 0
+        for r in run["frames"]:
+            if r.index in anchors:
+                continue  # became one of the user's frames while SAM was working: never overwritten
+            t = self._grid_t(r.index)
+            fid = self._frame_id(vid, r.index)
+            old_review = copy.deepcopy(self.sidecar.review(fid))
+            source = self._frame_id(vid, r.source)
+            regions = [make_region(tag, pts) for tag in sorted(r.polygons) for pts in r.polygons[tag]]
+            prov = {g["id"]: {"tool": "propagated", "propagation": {"run": run_id, "from": source}} for g in regions}
+            _, old = self._write_frame(vid, t, regions, annotator, prov, None)
+            self.sidecar.set_review(fid, {"run": run_id, "from": source, "state": "todo", "suspicious": r.reason,
+                                          "model": run["model"], "device": run["device"]})
+            snapshot.append((fid, t, old, old_review))
+            written += 1
+        self.sidecar.add_run(run_id, {"video": vid, "mode": run["mode"], "tags": run["tags"], "frames": written,
+                                      "suspicious": sum(1 for f in run["frames"] if f.reason), "ms": run["ms"],
+                                      "model": run["model"], "device": run["device"], "by": annotator})
+        self.sidecar.save()
+        self._undo[run_id] = (vid, snapshot)
+        return {"summary": self.summary(), "written": written}
+
+    def propagate_undo(self, run_id: str, annotator: str = "") -> dict:
+        if run_id not in self._undo:
+            raise RpcError("This propagation can no longer be undone.")
+        vid, snapshot = self._undo.pop(run_id)
+        removed = 0
+        for fid, t, old, old_review in reversed(snapshot):
+            review = self.sidecar.review(fid)
+            if old is None:  # the promoted frame: back to "to review", unless it was rejected or edited since
+                if review and review["state"] == "accepted":
+                    self.sidecar.set_review(fid, old_review)
+                continue
+            if not review or review.get("run") != run_id or review["state"] != "todo":
+                continue  # reviewed since: kept
+            self._write_frame(vid, t, old, annotator, {}, None)
+            self.sidecar.set_review(fid, old_review)
+            removed += 1
+        self.sidecar.save()
+        return {"summary": self.summary(), "removed": removed}
+
+    def set_review_state(self, video_id: str, t: float, state: str, annotator: str = "",
+                         regions: list[dict] | None = None, stats: dict | None = None) -> dict:
+        p = self._require_project()
+        fid = self._frame_id(video_id, self._fps_index(t))
+        if self.sidecar.review(fid) is None:
+            raise RpcError("This frame was not propagated.")
+        if state == "rejected":
+            regions = []
+        if regions is not None:
+            self._write_frame(video_id, t, regions, annotator, {}, stats)
+        self.sidecar.set_review_state(fid, state, annotator, ms=(stats or {}).get("active_ms", 0))
+        self.sidecar.save()
+        return {"frame": self._frame_info(p.data["assets"][fid]), "video_state": p.data["assets"][video_id]["state"]}
+
     def propagate_progress(self) -> dict:
         return self.seed.propagation_progress()
 
@@ -363,7 +449,8 @@ class Session:
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
            "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
            "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow",
-           "propagate_plan", "propagate_start", "propagate_progress", "propagate_cancel", "seed_retry"}
+           "propagate_plan", "propagate_start", "propagate_progress", "propagate_cancel", "seed_retry",
+           "propagate_apply", "propagate_undo", "set_review_state"}
 # Errors whose message is meant for the user as is (no exception class name in front).
 _USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, SeedError, ValueError)
 
