@@ -46,3 +46,8 @@ def test_promote_without_an_anchor_on_one_side_tracks_from_the_promoted_frame_on
     assert plan_promote({0}, {1, 2, 4, 5}, 3) == [Stretch((1, 2), 0, 3), Stretch((4, 5), 3, None)]
     with pytest.raises(PlanError, match="No propagated frames"):
         plan_promote({0}, set(), 3)
+
+
+def test_promote_never_walks_into_a_user_frame():
+    # frame 3 is both a user frame and in the open set: the walk stops there and uses it as the anchor
+    assert plan_promote({0, 3}, {1, 2, 3, 4}, 5) == [Stretch((4,), 3, 5)]

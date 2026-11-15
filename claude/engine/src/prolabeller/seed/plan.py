@@ -46,6 +46,7 @@ def plan_interval(anchors: set[int], first: int, last: int) -> list[Stretch]:
 
 
 def plan_promote(anchors: set[int], open_frames: set[int], index: int) -> list[Stretch]:
+    open_frames = open_frames - anchors  # a user frame is never written, so the walks stop at it
     stretches = []
     before = []
     i = index - 1
