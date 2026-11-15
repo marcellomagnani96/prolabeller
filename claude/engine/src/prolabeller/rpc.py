@@ -4,7 +4,7 @@ Request:  {"id": 1, "method": "open_project", "params": {"folder": "..."}}
 Response: {"id": 1, "result": {...}}  or  {"id": 1, "error": {"message": "...", "code": "..."}}
 Error codes: ``project_changed`` (another program saved the project: call reload_project).
 
-Slow methods (seed_prepare, seed_sam) reply later, possibly after newer requests: match replies by id.
+Slow methods (seed_prepare, seed_sam, propagate_start) reply later, possibly after newer requests: match replies by id.
 
 stdout carries only protocol messages (main() sends anything else, even a library's stray print, to stderr);
 logs go to stderr. No network sockets.
@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import traceback
 from concurrent.futures import Future
 from pathlib import Path
@@ -24,11 +25,13 @@ from . import __version__
 from .labels import MasterError, apply_master, master_changes, read_master_xlsx
 from .seed.grow import TOLERANCE_MAX, TOLERANCE_MIN, grow
 from .seed.masks import mask_to_polygons
+from .seed.plan import PlanError, Stretch, frame_count, longest, plan_from_frame, plan_interval, plan_promote
+from .seed.propagate import Cancelled, run as run_propagation
 from .seed.sam import SeedError
 from .seed.service import SeedService
 from .sidecar import Sidecar
-from .video.frames import FrameReader, encode_jpeg, probe
-from .vott.edit import set_frame_regions
+from .video.frames import FrameReader, encode_jpeg, grid, probe
+from .vott.edit import new_region_id, set_frame_regions
 from .vott.export import ExportError, export_vott_json
 from .vott.ids import file_uri_to_path, make_frame_asset, snap_timestamp
 from .vott.project import ProjectChangedError, ProjectError, VottProject, create_project, load_project
@@ -54,6 +57,8 @@ class Session:
         self.durations: dict[str, float] = {}
         self.seed = SeedService()
         self._last_rgb: tuple[str, float, object] | None = None  # (video id, t, RGB) of the last decoded frame
+        self._pending: dict[str, dict] = {}  # run id -> computed propagation, not applied yet
+        self._undo: dict[str, tuple[str, list]] = {}  # run id -> (video id, frames as they were before applying)
 
     # --- helpers -------------------------------------------------------------
     def _require_project(self) -> VottProject:
@@ -66,12 +71,13 @@ class Session:
             r.close()
         self.project, self.readers, self.durations = project, {}, {}
         self._last_rgb = None
+        self._pending, self._undo = {}, {}
         self.video_paths = {v["id"]: file_uri_to_path(v["path"]) for v in project.videos()}
         self.sidecar = Sidecar.load(project.folder, project.name)
 
     def _frame_info(self, frame: dict) -> dict:
         return {"id": frame["id"], "timestamp": frame["timestamp"], "state": frame["state"],
-                "regions": self.project.regions(frame["id"])}
+                "regions": self.project.regions(frame["id"]), "review": self.sidecar.review(frame["id"])}
 
     def _reader(self, video_id: str) -> FrameReader:
         path = self.video_paths.get(video_id)
@@ -253,10 +259,111 @@ class Session:
         mask = grow(rgb, (float(seed[0]) * sx, float(seed[1]) * sy), tolerance)
         return {"polygons": mask_to_polygons(mask, int(detail), size)}
 
+    # --- propagation (M3) ----------------------------------------------------
+    def _fps_index(self, t: float) -> int:
+        return round(float(t) * self.project.fps)
+
+    def _grid_t(self, index: int) -> float:
+        return snap_timestamp(index / self.project.fps, self.project.fps)
+
+    def _frame_id(self, video_id: str, index: int) -> str:
+        p = self.project
+        return make_frame_asset(p.data["assets"][video_id], self._grid_t(index), p.fps)["id"]
+
+    def _total(self, video_id: str) -> int:
+        if video_id not in self.durations:
+            self.durations[video_id] = probe(self.video_paths[video_id]).duration
+        return len(grid(self.durations[video_id], self.project.fps))
+
+    def _anchors(self, video_id: str) -> dict[int, list[dict]]:
+        """The user's frames: with regions, and not propagated (or propagated and then accepted/corrected)."""
+        out = {}
+        for f in self.project.frames(video_id):
+            regions = self.project.regions(f["id"])
+            review = self.sidecar.review(f["id"])
+            if regions and (review is None or review["state"] in ("accepted", "corrected")):
+                out[self._fps_index(f["timestamp"])] = regions
+        return out
+
+    def _open_frames(self, video_id: str) -> set[int]:
+        return {self._fps_index(f["timestamp"]) for f in self.project.frames(video_id)
+                if (r := self.sidecar.review(f["id"])) and r["state"] in ("todo", "rejected")}
+
+    def _stretches(self, video_id: str, mode: str, t=None, direction: int = 1, n: int = 10, t_start=None, t_end=None):
+        p = self._require_project()
+        if video_id not in p.data["assets"]:
+            raise RpcError(f"unknown video {video_id}")
+        anchors = self._anchors(video_id)
+        promoted = None
+        if mode == "frame":
+            stretches = plan_from_frame(set(anchors), self._fps_index(t), 1 if direction > 0 else -1,
+                                        max(1, min(int(n), 100)), self._total(video_id))
+        elif mode == "interval":
+            stretches = plan_interval(set(anchors), self._fps_index(t_start), self._fps_index(t_end))
+        elif mode == "promote":
+            promoted = self._fps_index(t)
+            regions = p.regions(self._frame_id(video_id, promoted)) if self._frame_id(video_id, promoted) in p.data["assets"] else []
+            if not regions:
+                raise PlanError("Promote needs at least one region on this frame.")
+            anchors[promoted] = regions
+            stretches = plan_promote(set(anchors), self._open_frames(video_id) - {promoted}, promoted)
+        else:
+            raise RpcError(f"unknown propagation mode {mode!r}")
+        return stretches, anchors, promoted
+
+    @staticmethod
+    def _used_anchors(stretches: list[Stretch]) -> set[int]:
+        return {a for s in stretches for a in (s.left, s.right) if a is not None}
+
+    def propagate_plan(self, video_id: str, mode: str, **kw) -> dict:
+        stretches, anchors, _ = self._stretches(video_id, mode, **kw)
+        tags = sorted({r["tags"][0] for a in self._used_anchors(stretches) for r in anchors[a] if r.get("tags")})
+        return {"frames": frame_count(stretches), "longest": longest(stretches), "tags": tags,
+                "stretches": [[self._grid_t(s.frames[0]), self._grid_t(s.frames[-1])] for s in stretches]}
+
+    def propagate_start(self, video_id: str, mode: str, tags: list[str], detail: int = 30, **kw) -> Future:
+        stretches, anchors, promoted = self._stretches(video_id, mode, **kw)
+        used = {a: anchors[a] for a in self._used_anchors(stretches)}
+        path = self.video_paths[video_id]
+        if not path.is_file():
+            raise RpcError(f"video file not found: {path}")
+        size = self.project.data["assets"][video_id]["size"]
+        video_size = (size["width"], size["height"])
+        fps = self.project.fps
+
+        def work(tracker, progress, should_stop):
+            t0 = time.perf_counter()
+            reader = FrameReader(path)  # the worker's own reader: FrameReader is not thread-safe
+            try:
+                frames = run_propagation(tracker, lambda i: reader.frame_at(snap_timestamp(i / fps, fps)), stretches,
+                                         used, set(tags), int(detail), video_size, progress, should_stop)
+            except Cancelled:
+                return {"cancelled": True}
+            finally:
+                reader.close()
+            run_id = new_region_id()
+            ms = round((time.perf_counter() - t0) * 1000)
+            self._pending[run_id] = {"video_id": video_id, "frames": frames, "mode": mode, "tags": sorted(tags),
+                                     "promoted": promoted, "model": tracker.size, "device": tracker.device, "ms": ms}
+            return {"run_id": run_id, "frames": len(frames), "suspicious": sum(1 for f in frames if f.reason), "ms": ms}
+
+        return self.seed.propagate(work)
+
+    def propagate_progress(self) -> dict:
+        return self.seed.propagation_progress()
+
+    def propagate_cancel(self) -> dict:
+        self.seed.cancel_propagation()
+        return {"ok": True}
+
+    def seed_retry(self) -> dict:
+        return self.seed.retry()
+
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
            "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
-           "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow"}
+           "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow",
+           "propagate_plan", "propagate_start", "propagate_progress", "propagate_cancel", "seed_retry"}
 # Errors whose message is meant for the user as is (no exception class name in front).
 _USER_ERRORS = (RpcError, ProjectError, MasterError, ExportError, SeedError, ValueError)
 
