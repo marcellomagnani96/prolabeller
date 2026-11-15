@@ -76,3 +76,20 @@ def test_every_frame_where_a_structure_is_missing_is_flagged():
     assert [r.index for r in res] == [1, 2, 3, 4]
     for r in res:
         assert r.reason == "FD disappeared" and "FD" not in r.polygons
+
+
+def test_a_stretch_without_ticked_structures_is_not_written_nor_decoded():
+    a = anchors()
+    a[6] = [polygon("ICA", 70, 10, 30, 30, "c1")]
+    a[9] = [polygon("ICA", 70, 10, 30, 30, "d1")]
+    decoded, seen = [], []
+
+    def counting_frame_at(i):
+        decoded.append(i)
+        return frame_at(i)
+
+    res = run(FakeTracker(), counting_frame_at, [Stretch((1, 2, 3), 0, 4), Stretch((7, 8), 6, 9)], a, {"FD"}, 30,
+              VIDEO, lambda d, t: seen.append((d, t)), lambda: False)
+    assert [r.index for r in res] == [1, 2, 3]  # nothing for 7-8: neither end has FD
+    assert seen[0] == (0, 3) and seen[-1] == (3, 3)  # the total counts only the first stretch
+    assert not set(decoded) & {6, 7, 8, 9}

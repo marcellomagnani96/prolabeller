@@ -67,6 +67,8 @@ def run(tracker, frame_at: Callable[[int], np.ndarray], stretches: list[Stretch]
     progress(0, total)
     results = []
     for s, jobs in plans:
+        if not jobs:  # neither end has a ticked structure: nothing to follow, nothing is written (not even empty frames)
+            continue
         indexes = ([s.left] if s.left is not None else []) + list(s.frames) + ([s.right] if s.right is not None else [])
         frames = [frame_at(i) for i in indexes]  # ascending: sequential decoding
         h, w = frames[0].shape[:2]
