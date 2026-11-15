@@ -193,3 +193,47 @@ def test_a_dropped_model_is_released(made):
     service.configure("base_plus")
     service.prepare("k2", IMG).result(5)
     assert released == [True]
+
+
+def test_propagate_runs_work_with_the_model_and_reports_progress(made):
+    service, seeders = made
+    seen = {}
+
+    def work(seeder, progress, should_stop):
+        progress(3, 10)
+        seen["progress"] = service.propagation_progress()
+        return {"size": seeder.size, "stop": should_stop()}
+
+    assert service.propagate(work).result(5) == {"size": "large", "stop": False}
+    assert seen["progress"] == {"done": 3, "total": 10, "running": True}
+    assert service.propagation_progress()["running"] is False
+
+
+def test_cancel_is_seen_by_the_work(made):
+    service, _ = made
+    started, release = threading.Event(), threading.Event()
+
+    def work(seeder, progress, should_stop):
+        started.set()
+        release.wait(5)
+        return {"stop": should_stop()}
+
+    f = service.propagate(work)
+    started.wait(5)
+    service.cancel_propagation()
+    release.set()
+    assert f.result(5) == {"stop": True}
+
+
+def test_retry_clears_a_load_error(tmp_path):
+    (tmp_path / "sam2.1_hiera_large.pt").write_bytes(b"x")
+
+    def broken(size):
+        raise SeedError("bad weights")
+
+    service = SeedService(tmp_path, broken)
+    with pytest.raises(SeedError):
+        service.prepare("k", IMG).result(5)
+    assert service.status()["state"] == "error"
+    assert service.retry()["state"] == "idle" and service.status()["error"] is None
+    service.shutdown()
