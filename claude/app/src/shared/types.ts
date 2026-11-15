@@ -22,12 +22,34 @@ export interface Region {
 export const STATE_VISITED = 1;
 export const STATE_TAGGED = 2;
 
+export type ReviewState = "todo" | "accepted" | "corrected" | "rejected";
+
+/** Review of a propagated frame (sidecar only; VoTT never sees it). */
+export interface Review {
+  run: string;
+  from: string; // frame id of the user frame it came from
+  state: ReviewState;
+  suspicious: string | null; // why it is suspicious, e.g. "ICA disappeared"
+}
+
 export interface FrameInfo {
   id: string;
   timestamp: number;
   state: number;
   regions: Region[];
+  review?: Review | null;
 }
+
+export type PropagateMode = "frame" | "interval" | "promote";
+
+export interface PropagationPlan {
+  frames: number;
+  longest: number; // frames in the longest stretch (warning above 30)
+  tags: string[]; // tags on the frames it starts from
+  stretches: [number, number][]; // [t first, t last]
+}
+
+export type PropagationRun = { run_id: string; frames: number; suspicious: number; ms: number } | { cancelled: true };
 
 export interface VideoInfo {
   id: string;
@@ -119,6 +141,7 @@ export interface SettingsApi {
   setMaster(master: Master): Promise<void>;
   setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
   setSamSize(size: string): Promise<void>;
+  setPropagateN(n: number): Promise<void>;
 }
 
 export interface AppSettings {
@@ -129,5 +152,6 @@ export interface AppSettings {
   master: Master | null; // label master imported on this computer
   keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
   samSize?: string; // SAM size chosen on this computer ("auto" by default)
+  propagateN?: number; // N frames for P / Shift+P (10 by default)
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
 }

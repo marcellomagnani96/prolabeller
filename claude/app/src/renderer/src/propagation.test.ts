@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import type { FrameInfo, Review } from "../../shared/types";
+import {
+  bannerLabel, cellKind, clampN, counts, isAnchor, matches, nextToReview, reviewKey, setIntervalEnd, stripCells,
+} from "./propagation";
+
+const square = { id: "r", type: "POLYGON" as const, tags: ["FD"], boundingBox: { height: 1, width: 1, left: 0, top: 0 },
+  points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] };
+const rev = (state: Review["state"], suspicious: string | null = null): Review => ({ run: "r1", from: "f0", state, suspicious });
+const frame = (i: number, review: Review | null, regions = [square]): FrameInfo =>
+  ({ id: `f${i}`, timestamp: i / 15, state: regions.length ? 2 : 1, regions, review });
+
+describe("cells", () => {
+  it("classifies frames", () => {
+    expect(cellKind(frame(0, null))).toBe("key");
+    expect(cellKind(frame(1, rev("todo")))).toBe("todo");
+    expect(cellKind(frame(2, rev("todo", "FD disappeared")))).toBe("sus");
+    expect(cellKind(frame(3, rev("accepted")))).toBe("acc");
+    expect(cellKind(frame(4, rev("corrected")))).toBe("cor");
+    expect(cellKind(frame(5, rev("rejected"), []))).toBe("rej");
+    expect(cellKind(frame(6, null, []))).toBeNull();
+  });
+
+  it("anchors are user frames with regions, or reviewed propagated ones", () => {
+    expect(isAnchor(frame(0, null))).toBe(true);
+    expect(isAnchor(frame(0, null, []))).toBe(false);
+    expect(isAnchor(frame(0, rev("todo")))).toBe(false);
+    expect(isAnchor(frame(0, rev("accepted")))).toBe(true);
+  });
+
+  it("strip = propagated frames plus the user frames between them, in time order", () => {
+    const m = new Map([0, 1, 2, 3, 9, 20].map((i) => [i, frame(i, i === 0 || i === 3 || i === 20 ? null : rev("todo"))]));
+    expect(stripCells(m).map((c) => [c.index, c.kind])).toEqual([[0, "key"], [1, "todo"], [2, "todo"], [3, "key"], [9, "todo"]]);
+  });
+
+  it("counts and filters", () => {
+    const cells = [{ index: 1, kind: "todo" }, { index: 2, kind: "sus" }, { index: 3, kind: "acc" }] as const;
+    expect(counts([...cells])).toEqual({ todo: 1, sus: 1, acc: 1, cor: 0, rej: 0 });
+    expect(matches("sus", "todo")).toBe(true);
+    expect(matches("acc", "todo")).toBe(false);
+    expect(matches("todo", "sus")).toBe(false);
+    expect(matches("acc", "all")).toBe(true);
+  });
+
+  it("next to review: after the current one, else the first, in the filter", () => {
+    const cells = [{ index: 1, kind: "sus" }, { index: 2, kind: "todo" }, { index: 5, kind: "sus" }] as const;
+    expect(nextToReview([...cells], 1, "todo")).toBe(2);
+    expect(nextToReview([...cells], 2, "sus")).toBe(5);
+    expect(nextToReview([...cells], 5, "sus")).toBe(1);
+    expect(nextToReview([{ index: 1, kind: "acc" }], 0, "todo")).toBeNull();
+  });
+});
+
+describe("banner", () => {
+  it("names the state", () => {
+    expect(bannerLabel(frame(0, null), true)).toBe("KEY FRAME");
+    expect(bannerLabel(null, false)).toBe("UNLABELLED");
+    expect(bannerLabel(frame(1, rev("todo")), true)).toBe("PROPAGATED");
+    expect(bannerLabel(frame(1, rev("accepted")), true)).toBe("PROPAGATED · ACCEPTED");
+    expect(bannerLabel(frame(1, rev("corrected")), true)).toBe("PROPAGATED + CORRECTED");
+    expect(bannerLabel(frame(1, rev("rejected"), []), false)).toBe("PROPAGATED · REJECTED");
+  });
+});
+
+describe("review keys", () => {
+  const ctx = { tool: "select", seedPending: false, selectedId: null as string | null, review: rev("todo") as Review | null };
+  it("Enter accepts only in Select with nothing pending on a propagated frame", () => {
+    expect(reviewKey("Enter", ctx)).toBe("accept");
+    expect(reviewKey("Enter", { ...ctx, tool: "polygon" })).toBe("none");
+    expect(reviewKey("Enter", { ...ctx, review: null })).toBe("none");
+    expect(reviewKey("Enter", { ...ctx, review: rev("rejected") })).toBe("none");
+  });
+  it("Delete deletes the selected region, otherwise rejects a propagated frame", () => {
+    expect(reviewKey("Delete", { ...ctx, selectedId: "r" })).toBe("delete-region");
+    expect(reviewKey("Backspace", ctx)).toBe("reject");
+    expect(reviewKey("Delete", { ...ctx, review: null })).toBe("none");
+    expect(reviewKey("Delete", { ...ctx, review: rev("rejected") })).toBe("none");
+  });
+});
+
+describe("interval and N", () => {
+  it("ends must be anchors; ends are kept in time order", () => {
+    expect(setIntervalEnd({ start: null, end: null }, "start", 4, false).error).toMatch(/labelled frame/);
+    const a = setIntervalEnd({ start: null, end: null }, "start", 10, true).interval;
+    expect(setIntervalEnd(a, "end", 2, true).interval).toEqual({ start: 2, end: 10 });
+  });
+  it("N stays within 1..100", () => {
+    expect(clampN(0)).toBe(1);
+    expect(clampN(250)).toBe(100);
+    expect(clampN(Number.NaN)).toBe(10);
+  });
+});

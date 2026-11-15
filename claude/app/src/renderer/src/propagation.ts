@@ -1,0 +1,100 @@
+// Pure helpers for propagation and review (no React, no engine): easy to test.
+import type { FrameInfo, Review } from "../../shared/types";
+
+export type CellKind = "key" | "todo" | "sus" | "acc" | "cor" | "rej";
+export type Filter = "all" | "todo" | "sus";
+export interface Cell {
+  index: number;
+  kind: CellKind;
+}
+
+export const N_DEFAULT = 10;
+export const LONG_STRETCH = 30; // frames: above this, ask before propagating an interval
+
+export function clampN(n: number): number {
+  if (!Number.isFinite(n)) return N_DEFAULT;
+  return Math.max(1, Math.min(100, Math.round(n)));
+}
+
+/** A user frame: regions, and either not propagated or propagated and then accepted/corrected. */
+export function isAnchor(f: FrameInfo | null | undefined): boolean {
+  if (!f || f.regions.length === 0) return false;
+  return !f.review || f.review.state === "accepted" || f.review.state === "corrected";
+}
+
+export function cellKind(f: FrameInfo): CellKind | null {
+  const r = f.review;
+  if (!r) return f.regions.length ? "key" : null;
+  if (r.state === "todo") return r.suspicious ? "sus" : "todo";
+  return ({ accepted: "acc", corrected: "cor", rejected: "rej" } as const)[r.state];
+}
+
+/** Propagated frames, plus the user frames that sit between the first and the last of them. */
+export function stripCells(framesByIndex: Map<number, FrameInfo>): Cell[] {
+  const propagated = [...framesByIndex.entries()].filter(([, f]) => f.review).map(([i]) => i);
+  if (propagated.length === 0) return [];
+  const lo = Math.min(...propagated);
+  const hi = Math.max(...propagated);
+  const cells: Cell[] = [];
+  for (const [i, f] of framesByIndex) {
+    const kind = cellKind(f);
+    if (!kind) continue;
+    if (f.review || (kind === "key" && i >= lo - 1 && i <= hi + 1)) cells.push({ index: i, kind });
+  }
+  return cells.sort((a, b) => a.index - b.index);
+}
+
+export function counts(cells: Cell[]): Record<Exclude<CellKind, "key">, number> {
+  const c = { todo: 0, sus: 0, acc: 0, cor: 0, rej: 0 };
+  for (const cell of cells) if (cell.kind !== "key") c[cell.kind]++;
+  return c;
+}
+
+export function matches(kind: CellKind, filter: Filter): boolean {
+  if (filter === "all") return true;
+  if (filter === "sus") return kind === "sus";
+  return kind === "todo" || kind === "sus";
+}
+
+/** The next frame to review in the filter: after `from`, else from the start; null when none is left. */
+export function nextToReview(cells: Cell[], from: number, filter: Filter): number | null {
+  const open = cells.filter((c) => (c.kind === "todo" || c.kind === "sus") && matches(c.kind, filter));
+  return (open.find((c) => c.index > from) ?? open[0])?.index ?? null;
+}
+
+export function bannerLabel(f: FrameInfo | null, hasRegions: boolean): string {
+  const r = f?.review;
+  if (!r) return hasRegions ? "KEY FRAME" : "UNLABELLED";
+  return { todo: "PROPAGATED", accepted: "PROPAGATED · ACCEPTED", corrected: "PROPAGATED + CORRECTED",
+    rejected: "PROPAGATED · REJECTED" }[r.state];
+}
+
+export type ReviewKeyAction = "accept" | "reject" | "delete-region" | "none";
+
+/** Enter / Delete / Backspace while reviewing (Select tool). Other tools keep their M1/M2 meaning. */
+export function reviewKey(
+  key: string,
+  ctx: { tool: string; seedPending: boolean; selectedId: string | null; review: Review | null | undefined },
+): ReviewKeyAction {
+  if (ctx.tool !== "select" || ctx.seedPending) return "none";
+  const open = !!ctx.review && ctx.review.state !== "rejected";
+  if (key === "Enter") return open ? "accept" : "none";
+  if (key === "Delete" || key === "Backspace") {
+    if (ctx.selectedId) return "delete-region";
+    return open ? "reject" : "none";
+  }
+  return "none";
+}
+
+export interface Interval {
+  start: number | null;
+  end: number | null;
+}
+
+export function setIntervalEnd(iv: Interval, which: "start" | "end", index: number, anchor: boolean):
+  { interval: Interval; error?: string } {
+  if (!anchor) return { interval: iv, error: `The interval must ${which} on one of your labelled frames.` };
+  const next = { ...iv, [which]: index };
+  if (next.start !== null && next.end !== null && next.start > next.end) return { interval: { start: next.end, end: next.start } };
+  return { interval: next };
+}

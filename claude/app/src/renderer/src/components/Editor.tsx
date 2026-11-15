@@ -188,6 +188,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const replay = useCallback(
     (c: Change | null, which: "before" | "after") => {
       if (!c) return;
+      if (c.kind === "propagation" || c.kind === "review") return; // temporary: Task 13 replays these
       if (c.videoId !== videoId) setVideoId(c.videoId);
       setIndex(timeToIndex(c.t, fps));
       setHistoryVersion((v) => v + 1);

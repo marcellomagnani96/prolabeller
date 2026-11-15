@@ -1,13 +1,36 @@
-import type { Region } from "../../shared/types";
+import type { Region, ReviewState } from "../../shared/types";
 
 /** One change of one frame: undo writes `before` back, redo writes `after`. */
-export interface Change {
+export interface FrameChange {
+  kind?: "frame";
   videoId: string;
   t: number;
   before: Region[];
   after: Region[];
   label: string; // e.g. "Draw FD", shown as tooltip of the undo arrow
 }
+
+/** A whole propagation: undone by the engine in one step (after a confirmation); never redone. */
+export interface PropagationChange {
+  kind: "propagation";
+  videoId: string;
+  runId: string;
+  frames: number;
+  label: string;
+}
+
+/** Accept / reject of a propagated frame. */
+export interface ReviewChange {
+  kind: "review";
+  videoId: string;
+  t: number;
+  beforeState: ReviewState;
+  beforeRegions: Region[];
+  afterState: ReviewState;
+  label: string;
+}
+
+export type Change = FrameChange | PropagationChange | ReviewChange;
 
 export class History {
   private done: Change[] = [];
@@ -23,7 +46,7 @@ export class History {
 
   undo(): Change | null {
     const c = this.done.pop() ?? null;
-    if (c) this.undone.push(c);
+    if (c && c.kind !== "propagation") this.undone.push(c);
     return c;
   }
 

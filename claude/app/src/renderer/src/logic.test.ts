@@ -131,3 +131,12 @@ describe("activity", () => {
     expect(m.take()).toEqual({ active_ms: 0, vertices: 0 });
   });
 });
+
+describe("history with propagations", () => {
+  it("undoing a propagation offers no redo", () => {
+    const h = new History();
+    h.push({ kind: "propagation", videoId: "v", runId: "r1", frames: 5, label: "Propagate 5 frames" });
+    expect(h.undo()?.kind).toBe("propagation");
+    expect(h.nextRedo).toBeNull();
+  });
+});
