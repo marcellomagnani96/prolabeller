@@ -47,6 +47,7 @@ export class History {
   undo(): Change | null {
     const c = this.done.pop() ?? null;
     if (c && c.kind !== "propagation") this.undone.push(c);
+    else if (c) this.undone = []; // earlier undone entries refer to frames whose propagation is gone
     return c;
   }
 

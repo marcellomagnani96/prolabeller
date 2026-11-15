@@ -77,7 +77,7 @@ export function reviewKey(
   ctx: { tool: string; seedPending: boolean; selectedId: string | null; review: Review | null | undefined },
 ): ReviewKeyAction {
   if (ctx.tool !== "select" || ctx.seedPending) return "none";
-  const open = !!ctx.review && ctx.review.state !== "rejected";
+  const open = ctx.review?.state === "todo"; // still to review (or suspicious)
   if (key === "Enter") return open ? "accept" : "none";
   if (key === "Delete" || key === "Backspace") {
     if (ctx.selectedId) return "delete-region";

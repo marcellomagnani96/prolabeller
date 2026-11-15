@@ -139,4 +139,14 @@ describe("history with propagations", () => {
     expect(h.undo()?.kind).toBe("propagation");
     expect(h.nextRedo).toBeNull();
   });
+
+  it("undoing a propagation also clears what was undone before it", () => {
+    const h = new History();
+    h.push({ videoId: "v", t: 0, before: [], after: [], label: "A" });
+    h.push({ kind: "propagation", videoId: "v", runId: "r1", frames: 5, label: "P" });
+    h.push({ kind: "review", videoId: "v", t: 1, beforeState: "todo", beforeRegions: [], afterState: "accepted", label: "B" });
+    expect(h.undo()?.label).toBe("B");
+    expect(h.undo()?.kind).toBe("propagation");
+    expect(h.nextRedo).toBeNull();
+  });
 });

@@ -69,12 +69,19 @@ describe("review keys", () => {
     expect(reviewKey("Enter", { ...ctx, tool: "polygon" })).toBe("none");
     expect(reviewKey("Enter", { ...ctx, review: null })).toBe("none");
     expect(reviewKey("Enter", { ...ctx, review: rev("rejected") })).toBe("none");
+    expect(reviewKey("Enter", { ...ctx, review: rev("todo", "FD disappeared") })).toBe("accept");
+    expect(reviewKey("Enter", { ...ctx, review: rev("accepted") })).toBe("none");
+    expect(reviewKey("Enter", { ...ctx, review: rev("corrected") })).toBe("none");
+    expect(reviewKey("Enter", { ...ctx, seedPending: true })).toBe("none");
   });
   it("Delete deletes the selected region, otherwise rejects a propagated frame", () => {
     expect(reviewKey("Delete", { ...ctx, selectedId: "r" })).toBe("delete-region");
     expect(reviewKey("Backspace", ctx)).toBe("reject");
     expect(reviewKey("Delete", { ...ctx, review: null })).toBe("none");
     expect(reviewKey("Delete", { ...ctx, review: rev("rejected") })).toBe("none");
+    expect(reviewKey("Delete", { ...ctx, review: rev("corrected") })).toBe("none");
+    expect(reviewKey("Delete", { ...ctx, review: rev("accepted") })).toBe("none");
+    expect(reviewKey("Delete", { ...ctx, review: rev("corrected"), selectedId: "r" })).toBe("delete-region");
   });
 });
 
