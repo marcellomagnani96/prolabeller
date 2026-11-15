@@ -14,7 +14,7 @@ poi rivederle in fretta. Due usi, sempre disponibili:
 | Tema | Decisione |
 |---|---|
 | Comandi | Due comandi separati, sempre disponibili. Nessuna impostazione che cambia il significato di un tasto. |
-| Tasti e bottoni | **Ogni comando da tastiera ha anche un bottone sullo schermo.** |
+| Tasti e bottoni | **Ogni comando da tastiera ha anche un bottone sullo schermo.** `P` passa alla propagazione: lo strumento Poligono (era `P` da M1) si sposta su **`D`** (*draw*), deciso dall'utente il 2026-11-15. |
 | Dal frame corrente | `P` / bottone "Propagate forward" = avanti; `Shift+P` / "Propagate back" = indietro. N frame, predefinito **10**, campo regolabile accanto ai bottoni (1–100, ricordato sul computer). Si ferma prima di un frame dell'utente. |
 | Intervallo | `[` / "Inizio" sul primo frame, `]` / "Fine" sull'ultimo, poi "Propaga intervallo". Intervallo evidenziato sulla timeline. Inizio e fine devono essere frame dell'utente. Ogni tratto tra due frame dell'utente consecutivi dentro l'intervallo viene riempito **da entrambi i lati**. Solo il video corrente. |
 | Intervalli lunghi | Nessun limite. Se un tratto da riempire supera **30 frame**, avviso "Intervallo lungo… il risultato può essere meno affidabile" e si propaga solo dopo conferma. |
@@ -25,7 +25,7 @@ poi rivederle in fretta. Due usi, sempre disponibili:
 | Sovrascrittura | Una propagazione scrive solo su frame vuoti o su frame propagati **non ancora rivisti** (anche rifiutati). Mai sui frame dell'utente, mai su frame accettati o corretti. |
 | Frame "dell'utente" | Disegnato dall'utente con qualunque strumento (o venuto da VoTT), oppure propagato e poi **accettato** o **corretto**. Valgono come punto di partenza per `P` e come inizio/fine intervallo. Il sidecar conserva che erano propagati. |
 | Revisione | Versione 1 del layout: striscia sotto la timeline, un quadratino per frame propagato. |
-| Accetta / rifiuta | Per **frame intero**: `Invio` / "Accept", `Canc` / "Reject" (toglie tutte le regioni del frame). Per una sola struttura sbagliata la si modifica o cancella: il frame diventa "corretto". |
+| Accetta / rifiuta | Per **frame intero**: `Invio` / "Accept", `Canc` / "Reject" (toglie tutte le regioni del frame). Per una sola struttura sbagliata la si modifica o cancella: il frame diventa "corretto". `Canc` con una regione selezionata cancella solo quella (come oggi); senza selezione rifiuta il frame. `Invio` accetta solo con lo strumento Select e niente in sospeso da confermare. Accept e Reject si annullano con `⌘Z` come le altre modifiche. |
 | Rifiuto | Non permanente: una nuova propagazione sul tratto riempie di nuovo il frame, che torna "da rivedere". |
 | Promote & re-propagate | Bottone "★ Promote & re-propagate": il frame corrente diventa frame dell'utente e si ripropagano i frame non rivisti **prima e dopo**, fino ai frame dell'utente più vicini (stesso popup strutture). |
 | Sospetti | (a) SAM poco sicuro; (b) area di una struttura cambiata di colpo rispetto al frame prima, o struttura sparita. In revisione vengono per primi; il riquadro del video ha il **bordo rosso** e un cartellino col motivo. |
