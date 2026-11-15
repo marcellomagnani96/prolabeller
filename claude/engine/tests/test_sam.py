@@ -149,3 +149,23 @@ def test_seed_click_still_works_after_tracking(seeder):
     img, disk = _disk_scene()
     seeder.prepare("after-track", img)
     assert _iou(seeder.predict([[128, 128]], [1], None), disk) > 0.9
+
+
+def test_fast_attention_matches_torch_and_is_undone():
+    # On Apple GPUs tracking swaps torch's fused attention for the plain formula (2x faster there); same maths,
+    # applied only on MPS and only while tracking.
+    import sam2.modeling.sam.transformer as tr
+    import torch
+    import torch.nn.functional as F
+
+    from prolabeller.seed.sam import _fast_attention
+
+    q, k, v = torch.randn(1, 1, 16, 8), torch.randn(1, 1, 40, 8), torch.randn(1, 1, 40, 8)
+    with _fast_attention("mps"):
+        assert tr.F is not F
+        out = tr.F.scaled_dot_product_attention(q, k, v)
+        assert tr.F.relu is F.relu  # everything else still comes from torch.nn.functional
+    assert tr.F is F
+    assert torch.allclose(out, F.scaled_dot_product_attention(q, k, v), atol=1e-5)
+    with _fast_attention("cpu"):
+        assert tr.F is F  # other devices keep the fused kernel

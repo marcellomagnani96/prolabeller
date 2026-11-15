@@ -95,6 +95,34 @@ def _frames_from_memory(images, height: int, width: int):
         svp.load_video_frames = original
 
 
+@contextlib.contextmanager
+def _fast_attention(device: str):
+    """On Apple GPUs torch's fused attention is ~2x slower than the plain formula for SAM's memory attention
+    (one head of 256, 4096 queries x ~29k memory tokens): the same maths, tracking 5 structures 40-45 % faster (M3 speed
+    investigation). Only while tracking, only on MPS: other devices keep their fused kernels."""
+    if not device.startswith("mps"):
+        yield
+        return
+    import sam2.modeling.sam.transformer as tr
+    import torch
+    import torch.nn.functional as F
+
+    class Functional:  # torch.nn.functional, except for the one function replaced
+        @staticmethod
+        def scaled_dot_product_attention(q, k, v, dropout_p=0.0):  # dropout is off in inference
+            return torch.softmax((q @ k.transpose(-1, -2)) * q.shape[-1] ** -0.5, dim=-1) @ v
+
+        def __getattr__(self, name):
+            return getattr(F, name)
+
+    original = tr.F
+    tr.F = Functional()
+    try:
+        yield
+    finally:
+        tr.F = original
+
+
 class SamSeeder:
     def __init__(self, size: str, directory: Path, device: str | None = None):
         if not available_sizes(directory):  # fail fast, without importing PyTorch
@@ -170,7 +198,7 @@ class SamSeeder:
         tags = sorted(masks)
         h, w = frames[0].shape[:2]
         images = _frames_tensor(frames, self._video.image_size)
-        with torch.inference_mode(), self._context():
+        with torch.inference_mode(), self._context(), _fast_attention(self.device):
             with _frames_from_memory(images, h, w):
                 state = self._video.init_state(video_path="<memory>", offload_video_to_cpu=len(frames) > OFFLOAD_AFTER)
             try:
