@@ -5,6 +5,9 @@ import {
   type Master,
   type MasterReport,
   type Point,
+  type PropagateMode,
+  type PropagationPlan,
+  type PropagationRun,
   type ProjectSummary,
   type Region,
   type SecurityToken,
@@ -12,8 +15,12 @@ import {
 } from "../../../shared/types";
 import { ActivityMeter } from "../activity";
 import { call, EngineError } from "../engine";
-import { History, type Change } from "../history";
+import { History, type Change, type PropagationChange } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
+import {
+  bannerLabel, clampN, dialogBlocked, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, reviewKey, setIntervalEnd, stripCells,
+  type Filter, type Interval,
+} from "../propagation";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
 import {
   AdjustmentCounter, addInput, deleteKeyAction, DETAIL_DEFAULT, DETAIL_MAX, DETAIL_MIN, emptyPrompt, polygonsToRegions,
@@ -25,6 +32,9 @@ import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
 import { FrameCanvas, type CanvasSeedInput, type Tool } from "./FrameCanvas";
 import { ApproachDialog, MasterUpdateDialog } from "./Labels";
+import { PropagationBar } from "./PropagationBar";
+import { ConfirmDialog, ProgressDialog, StructuresDialog } from "./PropagationDialogs";
+import { ReviewStrip } from "./ReviewStrip";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
@@ -79,12 +89,22 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const waitMeter = useRef(new SamWaitMeter());
   const growAdjust = useRef(new AdjustmentCounter());
   const samUsed = useRef({ size: "", device: "" });
+  const [propN, setPropN] = useState(N_DEFAULT);
+  const [interval, setInterval_] = useState<Interval>({ start: null, end: null });
+  const [filter, setFilter] = useState<Filter>("all");
+  type Ask = { mode: PropagateMode; params: Record<string, unknown>; plan: PropagationPlan; title: string };
+  const [asking, setAsking] = useState<Ask | null>(null);
+  const [longAsk, setLongAsk] = useState<Ask | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [undoAsk, setUndoAsk] = useState<PropagationChange | null>(null);
+  const reviewing = useRef(false); // one accept/reject at a time (a held Enter must not send the same frame twice)
 
   useEffect(() => {
     // Tokens are known only for projects created with ProLabeller on this computer.
     window.settings.get().then((s) => {
       setToken(s.tokens.find((t) => t.name === project.security_token) ?? null);
       setKeymaps(s.keymaps ?? {});
+      setPropN(clampN(s.propagateN ?? N_DEFAULT));
     });
   }, [project.security_token]);
 
@@ -112,6 +132,14 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   );
   const current = framesByIndex.get(index) ?? null;
   const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? NO_REGIONS;
+  const cells = useMemo(() => stripCells(framesByIndex), [framesByIndex]);
+  const review = current?.review ?? null;
+  const anchorHere = isAnchor(current);
+  // The interval and the review filter belong to one clip.
+  useEffect(() => {
+    setInterval_({ start: null, end: null });
+    setFilter("all");
+  }, [videoId]);
 
   const masterTags = master && project.approach ? master.approaches[project.approach] ?? null : null;
   // Personal shortcuts are per approach (or per project folder when it has none).
@@ -169,6 +197,13 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     [annotator, handleError, setProject],
   );
 
+  /** Runs an engine write after the saves already queued, and keeps later saves behind it: writes never overtake. */
+  const enqueue = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(work);
+    queue.current = run.then(() => {}, () => {});
+    return run;
+  }, []);
+
   /** False when the change was refused (the project changed under us); true when applied or when there was nothing to change. */
   const applyChange = useCallback(
     (next: Region[], label: string, provenance: Provenance = {}): boolean => {
@@ -186,19 +221,55 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   );
 
   const replay = useCallback(
-    (c: Change | null, which: "before" | "after") => {
+    async (c: Change | null, which: "before" | "after") => {
       if (!c) return;
-      if (c.kind === "propagation" || c.kind === "review") return; // temporary: Task 13 replays these
       if (c.videoId !== videoId) setVideoId(c.videoId);
-      setIndex(timeToIndex(c.t, fps));
       setHistoryVersion((v) => v + 1);
-      persist(c.videoId, c.t, c[which], {});
+      if (c.kind === "propagation") {
+        try {
+          const r = await enqueue(() => call<{ summary: ProjectSummary; removed: number }>("propagate_undo", { run_id: c.runId, annotator }));
+          setProject(r.summary);
+          setHint(`Propagation undone: ${r.removed} frames removed (frames you reviewed are kept).`);
+        } catch (e) {
+          handleError(e);
+        }
+        return;
+      }
+      setIndex(timeToIndex(c.t, fps));
+      if (c.kind === "review") {
+        const state = which === "before" ? c.beforeState : c.afterState;
+        // undoing a reject brings its regions back; redoing it clears them again (the engine does that for "rejected")
+        const restore = which === "before" && c.afterState === "rejected" ? c.beforeRegions : null;
+        try {
+          const r = await enqueue(() =>
+            call<{ frame: FrameInfo }>("set_review_state", { video_id: c.videoId, t: c.t, state, annotator, regions: restore }));
+          setProject((p) => (p ? withFrame(p, c.videoId, r.frame) : p));
+        } catch (e) {
+          handleError(e);
+          return;
+        }
+      } else persist(c.videoId, c.t, c[which], {});
       setHint(`${which === "before" ? "Undone" : "Redone"}: ${c.label}`);
     },
-    [videoId, fps, persist],
+    [videoId, fps, persist, enqueue, annotator, handleError, setProject],
   );
-  const undo = () => replay(history.current.undo(), "before");
-  const redo = () => replay(history.current.redo(), "after");
+  const undo = () => {
+    const next = history.current.nextUndo;
+    if (next?.kind === "propagation") {
+      // ask first, in the user's own words; nothing is taken off the history until "Sì"
+      const blocked = dialogBlocked(tool, seedPending);
+      if (blocked) return setHint(blocked);
+      return setUndoAsk(next);
+    }
+    void replay(history.current.undo(), "before");
+  };
+  const redo = () => void replay(history.current.redo(), "after");
+  const confirmUndo = () => {
+    const asked = undoAsk;
+    setUndoAsk(null);
+    if (!asked || history.current.nextUndo !== asked) return; // the history moved meanwhile: do nothing rather than the wrong step
+    void replay(history.current.undo(), "before");
+  };
 
   async function reload() {
     try {
@@ -464,21 +535,148 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     else resetSeed();
   };
 
-  // ---- keyboard ------------------------------------------------------------------
+  // ---- propagation (M3) ------------------------------------------------------------
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
+  const fromReason = !video?.exists ? "Video not found" : samBlocked ? samBlocked
+    : anchorHere ? null : "Go to one of your labelled frames to propagate from it";
+  const tagsOf = (names: string[]) => project.tags.filter((tg) => names.includes(tg.name));
+
+  async function askPropagation(mode: PropagateMode, params: Record<string, unknown>, title: string) {
+    if (conflict) return setHint("Reload the project first (it was changed by another program).");
+    if (!video?.exists) return setHint("Video not found");
+    if (samBlocked) return setHint(samBlocked);
+    const blocked = dialogBlocked(tool, seedPending);
+    if (blocked) return setHint(blocked);
+    try {
+      await queue.current; // pending saves first: the engine plans from what is on disk
+      const plan = await call<PropagationPlan>("propagate_plan", { video_id: videoId, mode, ...params });
+      if (plan.frames === 0) return setHint("Nothing to propagate here: the frames around are already yours or reviewed.");
+      const ask = { mode, params, plan, title };
+      if (mode === "interval" && plan.longest > LONG_STRETCH) setLongAsk(ask);
+      else setAsking(ask);
+    } catch (e) {
+      setHint((e as Error).message); // e.g. "Promote needs at least one region on this frame."
+    }
+  }
+
+  async function runPropagation(mode: PropagateMode, params: Record<string, unknown>, tags: string[]) {
+    setAsking(null);
+    setProgress({ done: 0, total: 0 });
+    const poll = window.setInterval(() => {
+      call<{ done: number; total: number }>("propagate_progress")
+        .then((p) => setProgress((cur) => (cur ? { done: p.done, total: p.total } : cur)))
+        .catch(() => {});
+    }, 200);
+    try {
+      const r = await call<PropagationRun>("propagate_start", { video_id: videoId, mode, tags, detail, ...params });
+      if ("cancelled" in r) return setHint("Propagation cancelled: nothing changed.");
+      const applied = await call<{ summary: ProjectSummary; written: number }>("propagate_apply", { run_id: r.run_id, annotator });
+      setProject(applied.summary);
+      history.current.push({ kind: "propagation", videoId, runId: r.run_id, frames: applied.written,
+        label: `Propagate ${applied.written} frames` });
+      setHistoryVersion((v) => v + 1);
+      setToast({ text: `Propagated ${applied.written} frames · ${r.suspicious} suspicious · ${(r.ms / 1000).toFixed(1)} s` });
+      const f: Filter = r.suspicious > 0 ? "sus" : "todo";
+      setFilter(f);
+      // the review opens on the first suspicious frame (or the first to review)
+      const byIndex = new Map((applied.summary.frames[videoId] ?? []).map((fr) => [timeToIndex(fr.timestamp, fps), fr] as const));
+      const first = nextToReview(stripCells(byIndex), -1, f);
+      if (first !== null) go(first);
+    } catch (e) {
+      handleError(e);
+      void refreshSeedStatus(); // a failed SAM load shows up as state "error"
+    } finally {
+      window.clearInterval(poll);
+      setProgress(null);
+    }
+  }
+
+  const propagateFrom = (direction: 1 | -1) =>
+    fromReason ? setHint(fromReason)
+      : void askPropagation("frame", { t, direction, n: propN }, `Propagate ${direction > 0 ? "forward" : "back"} · ${propN} frames`);
+
+  const markInterval = (which: "start" | "end") => {
+    if (interval[which] === index) return setInterval_({ start: null, end: null }); // same end again: clear
+    const r = setIntervalEnd(interval, which, index, anchorHere);
+    if (r.error) return setHint(r.error);
+    setInterval_(r.interval);
+  };
+
+  const propagateInterval = () => {
+    if (interval.start === null || interval.end === null) return setHint("Mark the start ([) and the end (]) first.");
+    void askPropagation("interval", { t_start: indexToTime(interval.start, fps), t_end: indexToTime(interval.end, fps) },
+      `Propagate interval · frames ${interval.start + 1}–${interval.end + 1}`);
+  };
+
+  const promote = () => void askPropagation("promote", { t }, "Promote & re-propagate");
+
+  /** Sets the review state of the current frame; returns what it was before, or null when nothing was done. */
+  async function setReview(state: "accepted" | "rejected") {
+    if (!review) return null;
+    if (conflict) {
+      setHint("Reload the project first (it was changed by another program).");
+      return null;
+    }
+    const before = { state: review.state, regions };
+    try {
+      const r = await enqueue(() => call<{ frame: FrameInfo }>("set_review_state", {
+        video_id: videoId, t, state, annotator, regions: null, stats: meter.current.take(),
+      }));
+      setProject((p) => (p ? withFrame(p, videoId, r.frame) : p));
+      return before;
+    } catch (e) {
+      handleError(e);
+      return null;
+    }
+  }
+
+  async function review_(state: "accepted" | "rejected") {
+    if (reviewing.current) return;
+    reviewing.current = true;
+    try {
+      const before = await setReview(state);
+      if (!before) return;
+      history.current.push({ kind: "review", videoId, t, beforeState: before.state, beforeRegions: before.regions,
+        afterState: state, label: state === "accepted" ? "Accept frame" : "Reject frame" });
+      setHistoryVersion((v) => v + 1);
+      const after = cells.map((c) => (c.index === index ? { ...c, kind: state === "accepted" ? "acc" : "rej" } as const : c));
+      const next = nextToReview(after, index, filter);
+      if (next !== null) go(next);
+      else if (filter === "sus") {
+        setFilter("todo"); // no suspicious frame left: on to the others
+        const other = nextToReview(after, index, "todo");
+        if (other !== null) go(other);
+      }
+    } finally {
+      reviewing.current = false;
+    }
+  }
+
+  // ---- keyboard ------------------------------------------------------------------
   const latest = useRef({
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
     tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
+    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review },
+    intervalSet: interval.start !== null || interval.end !== null, clearInterval: () => setInterval_({ start: null, end: null }),
   });
   latest.current = {
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
     tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
+    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review },
+    intervalSet: interval.start !== null || interval.end !== null, clearInterval: () => setInterval_({ start: null, end: null }),
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       meter.current.input();
-      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (document.querySelector(".modal-backdrop")) return; // a dialog handles its own keys
+      const target = e.target as HTMLElement;
+      if (target.matches(".prop-bar input") && (e.key === "Enter" || e.key === "Escape")) {
+        target.blur(); // N typed: give the keys (P, [ ]) back to the editor
+        e.preventDefault();
+        return;
+      }
+      if (target.closest("input, textarea, select")) return;
       const L = latest.current;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
@@ -494,6 +692,16 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           e.preventDefault();
           return;
         }
+      }
+      if (!mod && (e.key === "Enter" || e.key === "Delete" || e.key === "Backspace")) {
+        // a propagated frame still to review: Enter accepts it, Delete/Backspace (no region selected) rejects it
+        const a = reviewKey(e.key, L.reviewKeyCtx);
+        if (a === "accept" || a === "reject") {
+          e.preventDefault(); // a focused button must not be clicked again by the same key
+          if (!e.repeat) void L.review_(a === "accept" ? "accepted" : "rejected"); // holding the key never reviews a run of frames
+          return;
+        }
+        // "delete-region" and "none" go on to the M1/M2 handling below
       }
       if (!mod && (e.key === "Backspace" || e.key === "Delete")) {
         // SAM/Grow: take back the last input, and with none left do nothing; a region is deleted only with Select.
@@ -520,7 +728,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       else if (e.key === "Home") L.go(0);
       else if (e.key === "End") L.go(L.total - 1);
       else if (key === "s") setTool("select");
-      else if (key === "p") setTool("polygon");
+      else if (key === "d") setTool("polygon");
+      else if (e.key === "Escape" && L.intervalSet) L.clearInterval();
+      else if (key === "p") L.propagateFrom(e.shiftKey ? -1 : 1);
+      else if (e.key === "[") L.markInterval("start");
+      else if (e.key === "]") L.markInterval("end");
       else if (key === "l") setTool("lasso");
       else if (key === "a") {
         if (L.samBlocked) setHint(`${L.samBlocked} — Grow (G) still works.`);
@@ -583,7 +795,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           {(
             [
               ["select", "Select", "S"],
-              ["polygon", "Polygon", "P"],
+              ["polygon", "Polygon", "D"],
               ["lasso", "Lasso", "L"],
               ["sam", "SAM", "A"],
               ["grow", "Grow", "G"],
@@ -637,7 +849,9 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           </div>
         )}
         <div className={`frame-banner ${regions.length ? "tagged" : ""}`}>
-          <span className="badge">{regions.length ? "LABELLED" : "UNLABELLED"}</span>
+          <span className={`badge ${review ? ({ todo: "prop", accepted: "acc", corrected: "cor", rejected: "rej" } as const)[review.state] : regions.length ? "key" : ""}`}>
+            {bannerLabel(current, regions.length > 0)}
+          </span>
           <span>
             Frame {total ? index + 1 : 0} / {total}
           </span>
@@ -653,6 +867,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             <span className="muted">no active tag</span>
           )}
         </div>
+        <PropagationBar n={propN} onN={(n) => { const v = clampN(n); setPropN(v); void window.settings.setPropagateN(v); }}
+          fromReason={fromReason} onForward={() => propagateFrom(1)} onBack={() => propagateFrom(-1)}
+          interval={interval} onStart={() => markInterval("start")} onEnd={() => markInterval("end")}
+          onRange={propagateInterval} busy={progress !== null} />
         {seedActive && (
           <div className="seed-bar">
             {tool === "sam" && (
@@ -718,11 +936,19 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             onInput={() => meter.current.input()}
             seed={{ inputs: prompt.inputs, growSeed, preview }}
             onSeed={onSeed}
+            suspicious={review?.state === "todo" && !!review.suspicious}
           />
         )}
+        {review?.state === "todo" && review.suspicious && <div className="sus-flag">⚠ Suspicious: {review.suspicious}</div>}
         {hint && <div className="hint-bubble">{hint}</div>}
         {error && <div className="error floating">{error}</div>}
-        <Timeline total={total} index={index} tagged={taggedIndexes} onSeek={go} />
+        <Timeline total={total} index={index} tagged={taggedIndexes} onSeek={go}
+          range={interval.start !== null && interval.end !== null ? [interval.start, interval.end]
+            : interval.start !== null ? [interval.start, interval.start] : interval.end !== null ? [interval.end, interval.end] : null} />
+        <ReviewStrip cells={cells} current={index} filter={filter} onFilter={setFilter} onSeek={go}
+          onAccept={() => void review_("accepted")} onReject={() => void review_("rejected")} onPromote={promote}
+          canAccept={review?.state === "todo"} canReject={review?.state === "todo"}
+          canPromote={!!review && regions.length > 0 && progress === null} />
         <div className="shortcuts">
           {tool === "polygon"
             ? "Polygon: click vertices · click the first vertex or Enter to close · Backspace removes last · Esc cancels"
@@ -734,6 +960,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
                   ? "Lasso: hold the mouse and draw the outline, release to close"
                   : "Select: click a region · drag vertices · drag the small dots to add one · Alt+click deletes a vertex · Delete removes the region"}
           {"  ·  ←/→ frame · Shift+←/→ labelled · C copy · 1–9 tag · wheel zoom · Space+drag pan · F fit · ⌘Z undo"}
+          {" · P/⇧P propagate · [ ] interval · Enter accept · Del reject"}
         </div>
       </main>
 
@@ -767,6 +994,24 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         />
       )}
       {showToken && token && <TokenNotice token={token} onClose={() => setShowToken(false)} />}
+      {longAsk && (
+        <ConfirmDialog title="Long interval" confirm="Propagate anyway" cancel="Cancel"
+          text={`The longest stretch has ${longAsk.plan.longest} frames (${(longAsk.plan.longest / fps).toFixed(1)} s). On long stretches the result may be less reliable.`}
+          onCancel={() => setLongAsk(null)} onConfirm={() => { setAsking(longAsk); setLongAsk(null); }} />
+      )}
+      {asking && (
+        <StructuresDialog title={asking.title}
+          subtitle={`${asking.plan.frames} frames. Untick the structures you do not want to propagate.`}
+          tags={tagsOf(asking.plan.tags)} onCancel={() => setAsking(null)}
+          onConfirm={(tags) => void runPropagation(asking.mode, asking.params, tags)} />
+      )}
+      {progress && <ProgressDialog done={progress.done} total={progress.total} onCancel={() => void call("propagate_cancel").catch(() => {})} />}
+      {undoAsk && (
+        <ConfirmDialog title="Sei sicuro di voler annullare la propagazione?" danger
+          text={`This propagation wrote ${undoAsk.frames} frames: those you have not reviewed yet will be removed. Frames you already reviewed stay as they are.`}
+          confirm="Yes, undo propagation" cancel="No, keep it"
+          onCancel={() => setUndoAsk(null)} onConfirm={confirmUndo} />
+      )}
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} onClick={() => setToast(null)}>
           {toast.text}

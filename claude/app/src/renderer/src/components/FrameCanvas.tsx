@@ -23,6 +23,7 @@ interface Props {
   onInput: () => void;
   seed: { inputs: SeedInput[]; growSeed: Point | null; preview: Point[][] };
   onSeed: (input: CanvasSeedInput) => void;
+  suspicious?: boolean; // a propagated frame flagged suspicious: red border
 }
 
 type Drag =
@@ -294,7 +295,7 @@ export function FrameCanvas(props: Props) {
   const cursorStyle = drag?.kind === "pan" || spaceDown ? "grab" : tool === "select" ? "default" : "crosshair";
 
   return (
-    <div className="frame-view" onWheel={onWheel}>
+    <div className={`frame-view ${props.suspicious ? "suspicious" : ""}`} onWheel={onWheel}>
       <svg
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}

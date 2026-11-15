@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo, Review } from "../../shared/types";
 import {
-  bannerLabel, cellKind, clampN, counts, isAnchor, matches, nextToReview, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, cellKind, clampN, counts, dialogBlocked, isAnchor, matches, nextToReview, reviewKey, setIntervalEnd, stripCells,
 } from "./propagation";
 
 const square = { id: "r", type: "POLYGON" as const, tags: ["FD"], boundingBox: { height: 1, width: 1, left: 0, top: 0 },
@@ -95,5 +95,16 @@ describe("interval and N", () => {
     expect(clampN(0)).toBe(1);
     expect(clampN(250)).toBe(100);
     expect(clampN(Number.NaN)).toBe(10);
+  });
+});
+
+describe("dialogs", () => {
+  it("never open over an outline or a seed preview still to confirm", () => {
+    expect(dialogBlocked("select", false)).toBeNull();
+    expect(dialogBlocked("lasso", false)).toBeNull();
+    expect(dialogBlocked("sam", false)).toBeNull();
+    expect(dialogBlocked("sam", true)).toMatch(/outline/);
+    expect(dialogBlocked("grow", true)).toMatch(/outline/);
+    expect(dialogBlocked("polygon", false)).toMatch(/Select/);
   });
 });

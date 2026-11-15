@@ -98,3 +98,14 @@ export function setIntervalEnd(iv: Interval, which: "start" | "end", index: numb
   if (next.start !== null && next.end !== null && next.start > next.end) return { interval: { start: next.end, end: next.start } };
   return { interval: next };
 }
+
+/**
+ * Why a propagation dialog (or the undo confirmation) must not open now; null = it may.
+ * The canvas captures Enter/Esc/Backspace while a polygon outline is being drawn, and it does not tell the editor
+ * whether one is: with the Polygon tool the dialog is refused rather than throwing the outline away.
+ */
+export function dialogBlocked(tool: string, seedPending: boolean): string | null {
+  if (seedPending) return "Finish or cancel the current outline first.";
+  if (tool === "polygon") return "Finish or cancel the current outline first, then switch to Select (S).";
+  return null;
+}
