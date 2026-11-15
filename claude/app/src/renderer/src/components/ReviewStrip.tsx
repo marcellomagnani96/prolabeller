@@ -22,7 +22,7 @@ export function ReviewStrip(p: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const c = counts(p.cells);
   useEffect(() => {
-    strip.current?.querySelector(".cell.cur")?.scrollIntoView({ block: "nearest", inline: "center" });
+    strip.current?.querySelector(".cell.cur")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [p.current]);
   if (p.cells.length === 0) return null;
 
