@@ -237,3 +237,28 @@ def test_retry_clears_a_load_error(tmp_path):
     assert service.status()["state"] == "error"
     assert service.retry()["state"] == "idle" and service.status()["error"] is None
     service.shutdown()
+
+
+def test_a_second_propagation_is_refused_while_one_runs(made):
+    service, _ = made
+    started, release = threading.Event(), threading.Event()
+
+    def first(seeder, progress, should_stop):
+        progress(2, 5)
+        started.set()
+        release.wait(5)
+        return {"stop": should_stop()}
+
+    f = service.propagate(first)
+    try:
+        assert started.wait(5)
+        service.cancel_propagation()
+        with pytest.raises(SeedError, match="already running"):
+            service.propagate(lambda seeder, progress, should_stop: {"second": True})
+        # the first job's progress and cancel state are untouched by the refused call
+        assert service.propagation_progress() == {"done": 2, "total": 5, "running": True}
+    finally:
+        release.set()
+    assert f.result(5) == {"stop": True}
+    assert service.propagation_progress()["running"] is False
+    assert service.propagate(lambda seeder, progress, should_stop: {"again": True}).result(5) == {"again": True}

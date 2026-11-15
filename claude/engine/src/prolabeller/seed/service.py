@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from .masks import mask_to_polygons
-from .sam import SamSeeder, available_sizes, models_dir
+from .sam import SamSeeder, SeedError, available_sizes, models_dir
 
 
 class SeedService:
@@ -104,6 +104,8 @@ class SeedService:
     def propagate(self, work) -> Future:
         """Run ``work(seeder, progress, should_stop)`` on the SAM worker, after the model is loaded."""
         with self._lock:
+            if self._job["running"]:  # a queued or running job owns _job and _stop until it finishes
+                raise SeedError("A propagation is already running.")
             self._job = {"done": 0, "total": 0, "running": True}
             self._stop = False
 
