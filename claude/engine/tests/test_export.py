@@ -150,3 +150,14 @@ def test_failed_export_does_not_move_the_previous_one(vott_project):
         export_vott_json(load_project(vott_project))  # video missing
     assert (old / "keep.json").read_text() == "x"
     assert not list(vott_project.glob("vott-json-export.previous-*"))
+
+
+def test_excluded_frames_are_not_exported(vott_project):
+    from prolabeller.vott.export import tagged_metadata
+    from prolabeller.vott.project import load_project
+
+    p = load_project(vott_project)
+    all_ids = [m["asset"]["id"] for m in tagged_metadata(p)]
+    assert len(all_ids) == 2
+    kept = [m["asset"]["id"] for m in tagged_metadata(p, exclude={all_ids[0]})]
+    assert kept == all_ids[1:]
