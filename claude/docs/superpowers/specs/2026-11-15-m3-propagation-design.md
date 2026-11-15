@@ -29,7 +29,7 @@ poi rivederle in fretta. Due usi, sempre disponibili:
 | Rifiuto | Non permanente: una nuova propagazione sul tratto riempie di nuovo il frame, che torna "da rivedere". |
 | Promote & re-propagate | Bottone "★ Promote & re-propagate": il frame corrente diventa frame dell'utente e si ripropagano i frame non rivisti **prima e dopo**, fino ai frame dell'utente più vicini (stesso popup strutture). |
 | Sospetti | (a) SAM poco sicuro; (b) area di una struttura cambiata di colpo rispetto al frame prima, o struttura sparita. In revisione vengono per primi; il riquadro del video ha il **bordo rosso** e un cartellino col motivo. |
-| Modello | Lo stesso SAM 2.1 di M2 (large con MPS/CUDA, base+ su CPU, tendina di M2), predittore video della libreria `sam2`. |
+| Modello | Lo stesso SAM 2.1 di M2 (large con MPS/CUDA, base+ su CPU, tendina di M2), predittore video della libreria `sam2`. Valutato SAM 3.1 (marzo 2026): sul Mac solo tramite port MLX non ufficiali, ~2,5 s/frame contro 0,48, prompt da maschera non verificato → non ora. Il modello sta dietro un'interfaccia piccola (un solo modulo), così SAM 3.x o le varianti di memoria di SAM 2.1 (SAMURAI, DAM4SAM…) si possono provare cambiando solo quel modulo. Da riconsiderare in M4. |
 
 ## Uso nell'editor (layout versione 1)
 ### Barra di propagazione
@@ -68,7 +68,9 @@ linee blu tra un tratto e l'altro; scorre in orizzontale e resta centrata sul fr
 - Intervallo con un tratto oltre 30 frame: avviso con la lunghezza in frame e secondi, "Cancel" / "Propaga comunque".
 
 ## Motore
-Nuovo modulo `engine/src/prolabeller/seed/propagate.py` (accanto a SAM di M2, stesso modello caricato una volta sola):
+Nuovo modulo `engine/src/prolabeller/seed/propagate.py` (accanto a SAM di M2, stesso modello caricato una volta sola).
+Tutto ciò che è specifico di SAM 2.1 video sta in un'unica classe con un'interfaccia minima
+(`track(frames, start_masks_by_tag, direction) -> per frame: mask_by_tag + confidenza`): il resto del motore non importa `sam2`.
 1. **Tratti**: dati i frame di partenza, il comando calcola la lista dei tratti da riempire e le direzioni
    (avanti da sinistra, indietro da destra, o entrambe). Logica pura, testabile senza SAM.
 2. **Oggetti**: ogni tag spuntato è un oggetto SAM; la sua maschera di partenza è l'unione dei poligoni di quel tag
