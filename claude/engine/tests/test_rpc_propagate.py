@@ -346,3 +346,18 @@ def test_an_accepted_frame_without_regions_is_never_written(session):
     fr = frames_by_index(session)
     assert fr[2]["review"]["state"] == "accepted" and fr[2]["regions"] == []
     assert fr[1]["review"]["run"] == run_id and fr[1]["regions"]  # FD followed from frame 0 only
+
+
+def test_undoing_a_hand_edit_back_to_todo_lets_the_propagation_undo_remove_the_frame(session):
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id)
+    machine = frames_by_index(session)[3]["regions"]
+    session.set_frame_regions(vid(session), 0.2, [polygon("FD", 1, 1, 5, 5, "fix")], annotator="MM")
+    assert frames_by_index(session)[3]["review"]["state"] == "corrected"
+    # the app's ⌘Z of that edit: the machine regions and the state they had, in one write
+    r = call(session, "set_review_state", video_id=vid(session), t=0.2, state="todo", regions=machine, annotator="MM")
+    assert r["frame"]["review"]["state"] == "todo" and r["frame"]["regions"] == machine  # not marked corrected
+    assert call(session, "propagate_undo", run_id=run_id)["removed"] == 5
+    fr = frames_by_index(session)
+    assert fr[3]["review"] is None and fr[3]["regions"] == []
+

@@ -15,7 +15,7 @@ import {
 } from "../../../shared/types";
 import { ActivityMeter } from "../activity";
 import { call, EngineError } from "../engine";
-import { History, type Change, type PropagationChange } from "../history";
+import { History, reviewBeforeEdit, reviewReplay, type Change, type PropagationChange } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import {
   bannerLabel, clampN, dialogBlocked, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
@@ -221,12 +221,14 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         return false;
       }
       if (JSON.stringify(next) === JSON.stringify(regions)) return true; // nothing changed
-      history.current.push({ videoId, t, before: regions, after: next, label });
+      // on a propagated frame, undo must also bring back its review state (the engine marks the edit "corrected")
+      const beforeReview = reviewBeforeEdit(review, overlay?.key === frameKey);
+      history.current.push({ videoId, t, before: regions, after: next, label, beforeReview });
       setHistoryVersion((v) => v + 1);
       persist(videoId, t, next, provenance);
       return true;
     },
-    [conflict, videoId, t, regions, persist],
+    [conflict, videoId, t, regions, review, overlay, frameKey, persist],
   );
 
   const replay = useCallback(
@@ -259,7 +261,21 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           handleError(e);
           return;
         }
-      } else persist(c.videoId, c.t, c[which], {});
+      } else {
+        const back = reviewReplay(c, which);
+        if (!back) persist(c.videoId, c.t, c[which], {});
+        else {
+          // regions and review state in one ordered write: undoing the edit of a propagated frame leaves it propagated
+          try {
+            const r = await enqueue(() =>
+              call<{ frame: FrameInfo }>("set_review_state", { video_id: c.videoId, t: c.t, ...back, annotator }));
+            setProject((p) => (p ? withFrame(p, c.videoId, r.frame) : p));
+          } catch (e) {
+            handleError(e);
+            return;
+          }
+        }
+      }
       setHint(`${which === "before" ? "Undone" : "Redone"}: ${c.label}`);
     },
     [videoId, fps, persist, enqueue, annotator, handleError, setProject],
