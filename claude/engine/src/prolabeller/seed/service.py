@@ -137,4 +137,5 @@ class SeedService:
         return self.status()
 
     def shutdown(self) -> None:
+        self._stop = True  # a running propagation ends at its next frame instead of keeping SAM busy for minutes
         self._executor.shutdown(wait=True, cancel_futures=True)
