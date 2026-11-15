@@ -112,3 +112,13 @@ def test_propagated_regions_keep_their_origin(tmp_path):
                     provenance={"x1": {"tool": "propagated", "propagation": {"run": "r1", "from": "f0"}}})
     entry = sc.data["regions"]["x1"]
     assert entry["tool"] == "propagated" and entry["propagation"] == {"run": "r1", "from": "f0"}
+
+
+def test_back_to_todo_forgets_the_reviewer(tmp_path):
+    sc = Sidecar.load(tmp_path, "P")
+    sc.set_review("f1", {"run": "r1", "from": "f0", "state": "todo", "suspicious": None})
+    sc.set_review_state("f1", "accepted", "MM")
+    assert sc.review("f1")["reviewed_by"] == "MM" and sc.review("f1")["reviewed"]
+    sc.set_review_state("f1", "todo", "MM")  # undo of the accept
+    assert sc.review("f1")["state"] == "todo"
+    assert "reviewed_by" not in sc.review("f1") and "reviewed" not in sc.review("f1")

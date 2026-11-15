@@ -126,7 +126,10 @@ class Sidecar:
             raise ValueError(f"unknown review state {state!r}")
         info = self.data["propagation"][frame_id]
         info["state"] = state
-        if state != "todo":
+        if state == "todo":  # back to "to review" (undo of an accept): nobody has reviewed it
+            info.pop("reviewed_by", None)
+            info.pop("reviewed", None)
+        else:
             info["reviewed_by"] = annotator
             info["reviewed"] = _now()
         info["review_ms"] = info.get("review_ms", 0) + int(ms)
