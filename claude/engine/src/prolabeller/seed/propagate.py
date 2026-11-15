@@ -86,7 +86,8 @@ def run(tracker, frame_at: Callable[[int], np.ndarray], stretches: list[Stretch]
                     for tag, (m, conf) in out.items():
                         area = int(m.sum())
                         got[tag] = TagResult(m, conf, suspicion(tag, prev[tag], area, conf))
-                        prev[tag] = area
+                        if area:  # compare with the last real area, so every empty frame stays flagged
+                            prev[tag] = area
                     done += 1
                     progress(done, total)
         offset = 1 if s.left is not None else 0

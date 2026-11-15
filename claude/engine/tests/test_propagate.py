@@ -41,6 +41,7 @@ def test_two_sided_stretch_takes_the_nearer_anchor_per_frame():
     assert set(by[1].polygons) == {"FD", "ICA"} and by[1].source == 0
     assert "FD" not in by[3].polygons and by[3].reason == "FD disappeared" and by[3].source == 4  # backward: empty
     assert "ICA" in by[3].polygons  # ICA only exists on the left anchor
+    assert by[2].source == 0 and "FD" in by[2].polygons  # tie at frame 2 (equal distance): left wins
 
 
 def test_only_ticked_tags_are_tracked_and_polygons_are_in_video_pixels():
@@ -59,3 +60,19 @@ def test_progress_counts_tracked_frames_and_stop_cancels():
     with pytest.raises(Cancelled):
         run(FakeTracker(), frame_at, [Stretch((1, 2, 3), 0, 4)], anchors(), {"FD"}, 30, VIDEO,
             lambda d, t: None, lambda: True)
+
+
+class EmptyTracker:
+    """Forward: FD is gone from the first frame on (empty mask every frame)."""
+
+    def track(self, frames, start, masks, reverse):
+        for i in range(start + 1, len(frames)):
+            yield i, {t: (np.zeros_like(m), 0.99) for t, m in masks.items()}
+
+
+def test_every_frame_where_a_structure_is_missing_is_flagged():
+    res = run(EmptyTracker(), frame_at, [Stretch((1, 2, 3, 4), 0, None)], anchors(), {"FD"}, 30, VIDEO,
+              lambda d, t: None, lambda: False)
+    assert [r.index for r in res] == [1, 2, 3, 4]
+    for r in res:
+        assert r.reason == "FD disappeared" and "FD" not in r.polygons
