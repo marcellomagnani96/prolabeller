@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from prolabeller.seed.masks import mask_to_polygons
+from prolabeller.seed.masks import mask_to_polygons, polygons_to_mask
 
 
 def disk(h, w, cx, cy, r):
@@ -67,3 +67,26 @@ def test_out_size_scales_and_points_stay_inside():
 
 def test_empty_mask_gives_nothing():
     assert mask_to_polygons(np.zeros((50, 50), bool)) == []
+
+
+def test_polygons_to_mask_fills_a_square():
+    square = [[{"x": 10.5, "y": 10.5}, {"x": 30.5, "y": 10.5}, {"x": 30.5, "y": 30.5}, {"x": 10.5, "y": 30.5}]]
+    m = polygons_to_mask(square, (50, 60), (1.0, 1.0))
+    assert m.dtype == bool and m.shape == (50, 60)
+    assert m[20, 20] and not m[5, 5] and not m[40, 40]
+    assert abs(int(m.sum()) - 21 * 21) <= 21
+
+
+def test_polygons_to_mask_scales_video_to_frame_pixels():
+    square = [[{"x": 20, "y": 20}, {"x": 60, "y": 20}, {"x": 60, "y": 60}, {"x": 20, "y": 60}]]
+    m = polygons_to_mask(square, (50, 50), (0.5, 0.5))  # video 100x100 shown as frame 50x50
+    assert m[20, 20] and not m[5, 5] and not m[35, 35]
+
+
+def test_mask_round_trip_keeps_a_disc():
+    disc = np.zeros((120, 160), np.uint8)
+    cv2.circle(disc, (80, 60), 30, 1, -1)
+    back = polygons_to_mask(mask_to_polygons(disc.astype(bool), 60), disc.shape, (1.0, 1.0))
+    inter = np.logical_and(back, disc).sum()
+    union = np.logical_or(back, disc).sum()
+    assert inter / union > 0.95
