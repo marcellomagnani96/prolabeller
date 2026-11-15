@@ -333,3 +333,16 @@ def test_the_run_log_keeps_the_plan_parameters(session):
     call(session, "propagate_apply", run_id=r["run_id"])
     run = session.sidecar.data["runs"][r["run_id"]]
     assert run["t"] == 0.4 and run["direction"] == -1 and run["n"] == 3 and "t_start" not in run
+
+
+def test_an_accepted_frame_without_regions_is_never_written(session):
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=vid(session), t=2 / 15, state="rejected")  # emptied
+    call(session, "set_review_state", video_id=vid(session), t=2 / 15, state="accepted")  # "nothing here" is right
+    p = call(session, "propagate_plan", video_id=vid(session), mode="interval", t_start=0.0, t_end=0.4)
+    assert p["frames"] == 4 and p["tags"] == ["FD", "ICA"]  # 1 and 3-5: frame 2 is one of the user's
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id)
+    fr = frames_by_index(session)
+    assert fr[2]["review"]["state"] == "accepted" and fr[2]["regions"] == []
+    assert fr[1]["review"]["run"] == run_id and fr[1]["regions"]  # FD followed from frame 0 only

@@ -294,12 +294,16 @@ class Session:
         return len(grid(self.durations[video_id], self.project.fps))
 
     def _anchors(self, video_id: str) -> dict[int, list[dict]]:
-        """The user's frames: with regions, and not propagated (or propagated and then accepted/corrected)."""
+        """The user's frames: never propagated and with regions, or propagated and then accepted/corrected.
+
+        An accepted or corrected frame is the user's even with no regions ("nothing here" was checked): it is
+        never written, and as an end of a stretch it gives no structure to follow.
+        """
         out = {}
         for f in self.project.frames(video_id):
             regions = self.project.regions(f["id"])
             review = self.sidecar.review(f["id"])
-            if regions and (review is None or review["state"] in ("accepted", "corrected")):
+            if (review is None and regions) or (review is not None and review["state"] in ("accepted", "corrected")):
                 out[self._fps_index(f["timestamp"])] = regions
         return out
 
