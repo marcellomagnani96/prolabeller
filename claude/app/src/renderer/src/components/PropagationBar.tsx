@@ -1,8 +1,9 @@
 import type { Interval } from "../propagation";
 
 interface Props {
-  n: number;
-  onN: (n: number) => void;
+  nText: string; // what is typed in the N field (it may be empty or out of range until the field loses focus)
+  onNText: (text: string) => void;
+  onNCommit: () => void; // blur: clamp and remember
   fromReason: string | null; // why "from this frame" is disabled; null = enabled
   onForward: () => void;
   onBack: () => void;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** Above the video: propagate from this frame (P / Shift+P) or over an interval ([ ] then the button). */
-export function PropagationBar({ n, onN, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy }: Props) {
+export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy }: Props) {
   const off = busy || fromReason !== null;
   const ready = interval.start !== null && interval.end !== null;
   return (
@@ -27,7 +28,7 @@ export function PropagationBar({ n, onN, fromReason, onForward, onBack, interval
         Propagate forward ▶ <kbd>P</kbd>
       </button>
       <label className="muted">
-        N <input type="number" min={1} max={100} value={n} onChange={(e) => onN(Number(e.target.value))} />
+        N <input type="number" min={1} max={100} value={nText} onChange={(e) => onNText(e.target.value)} onBlur={onNCommit} />
       </label>
       <span className="divider" />
       <span className="prop-label">Interval</span>

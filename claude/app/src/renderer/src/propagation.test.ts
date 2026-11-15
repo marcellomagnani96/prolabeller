@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo, Review } from "../../shared/types";
 import {
-  bannerLabel, cellKind, clampN, counts, dialogBlocked, isAnchor, matches, nextToReview, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, cellKind, clampN, counts, dialogBlocked, isAnchor, matches, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
 } from "./propagation";
 
 const square = { id: "r", type: "POLYGON" as const, tags: ["FD"], boundingBox: { height: 1, width: 1, left: 0, top: 0 },
@@ -95,6 +95,16 @@ describe("interval and N", () => {
     expect(clampN(0)).toBe(1);
     expect(clampN(250)).toBe(100);
     expect(clampN(Number.NaN)).toBe(10);
+  });
+  it("typed N: a number is clamped, anything else keeps the last valid value", () => {
+    expect(parseN("5", 10)).toBe(5);
+    expect(parseN(" 12 ", 10)).toBe(12);
+    expect(parseN("0", 10)).toBe(1);
+    expect(parseN("500", 10)).toBe(100);
+    expect(parseN("7.6", 10)).toBe(8);
+    expect(parseN("", 7)).toBe(7);
+    expect(parseN("   ", 7)).toBe(7);
+    expect(parseN("abc", 7)).toBe(7);
   });
 });
 

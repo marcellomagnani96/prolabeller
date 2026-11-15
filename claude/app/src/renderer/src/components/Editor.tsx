@@ -18,7 +18,7 @@ import { call, EngineError } from "../engine";
 import { History, type Change, type PropagationChange } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import {
-  bannerLabel, clampN, dialogBlocked, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, clampN, dialogBlocked, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
   type Filter, type Interval,
 } from "../propagation";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
@@ -89,7 +89,9 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const waitMeter = useRef(new SamWaitMeter());
   const growAdjust = useRef(new AdjustmentCounter());
   const samUsed = useRef({ size: "", device: "" });
-  const [propN, setPropN] = useState(N_DEFAULT);
+  const [propN, setPropN] = useState(N_DEFAULT); // the last valid N
+  const [nText, setNText] = useState(String(N_DEFAULT)); // what is typed in the N field
+  const nCancelled = useRef(false);
   const [interval, setInterval_] = useState<Interval>({ start: null, end: null });
   const [filter, setFilter] = useState<Filter>("all");
   type Ask = { mode: PropagateMode; params: Record<string, unknown>; plan: PropagationPlan; title: string };
@@ -104,7 +106,9 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     window.settings.get().then((s) => {
       setToken(s.tokens.find((t) => t.name === project.security_token) ?? null);
       setKeymaps(s.keymaps ?? {});
-      setPropN(clampN(s.propagateN ?? N_DEFAULT));
+      const n = clampN(s.propagateN ?? N_DEFAULT);
+      setPropN(n);
+      setNText(String(n));
     });
   }, [project.security_token]);
 
@@ -133,6 +137,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const current = framesByIndex.get(index) ?? null;
   const regions = overlay?.key === frameKey ? overlay.regions : current?.regions ?? NO_REGIONS;
   const cells = useMemo(() => stripCells(framesByIndex), [framesByIndex]);
+  const unreviewed = useMemo(
+    () => Object.values(project.frames).flat().filter((f) => f.review?.state === "todo").length,
+    [project.frames],
+  );
+  const [exportAsk, setExportAsk] = useState(false);
   const review = current?.review ?? null;
   const anchorHere = isAnchor(current);
   // The interval and the review filter belong to one clip.
@@ -231,6 +240,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           setProject(r.summary);
           setHint(`Propagation undone: ${r.removed} frames removed (frames you reviewed are kept).`);
         } catch (e) {
+          history.current.push(c); // the undo failed: keep the entry, so the user can try again
+          setHistoryVersion((v) => v + 1);
           handleError(e);
         }
         return;
@@ -610,6 +621,27 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
 
   const promote = () => void askPropagation("promote", { t }, "Promote & re-propagate");
 
+  /** N is typed freely; it is clamped and remembered when the field loses focus (Enter and Escape blur it). */
+  const commitN = () => {
+    if (nCancelled.current) {
+      nCancelled.current = false;
+      setNText(String(propN)); // Escape: back to the last valid value
+      return;
+    }
+    const v = parseN(nText, propN);
+    setNText(String(v));
+    if (v !== propN) {
+      setPropN(v);
+      void window.settings.setPropagateN(v);
+    }
+  };
+  /** Leaves the N field: Enter keeps what was typed (the blur commits it), Escape gives it up. Touches refs only. */
+  const leaveN = (input: HTMLElement, cancel: boolean) => {
+    nCancelled.current = cancel;
+    input.blur();
+    nCancelled.current = false;
+  };
+
   /** Sets the review state of the current frame; returns what it was before, or null when nothing was done. */
   async function setReview(state: "accepted" | "rejected") {
     if (!review) return null;
@@ -672,7 +704,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       if (document.querySelector(".modal-backdrop")) return; // a dialog handles its own keys
       const target = e.target as HTMLElement;
       if (target.matches(".prop-bar input") && (e.key === "Enter" || e.key === "Escape")) {
-        target.blur(); // N typed: give the keys (P, [ ]) back to the editor
+        leaveN(target, e.key === "Escape"); // N typed: give the keys (P, [ ]) back to the editor
         e.preventDefault();
         return;
       }
@@ -751,18 +783,37 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   }, []);
 
   // ---- export / relink ---------------------------------------------------------------
-  async function doExport() {
+  /** include: true = all frames, false = reviewed only, null = the choice remembered for this project. */
+  async function doExport(include: boolean | null) {
     setExporting(true);
     try {
       await queue.current; // never export while a save is pending
-      const r = await call<{ path: string; count: number; previous: string | null }>("export");
+      const r = await call<{ path: string; count: number; previous: string | null; excluded: number }>(
+        "export", include === null ? {} : { include_unreviewed: include });
       const kept = r.previous ? `\nThe previous export was kept in ${r.previous}` : "";
       const none = r.count === 0 ? "\nNo frame is labelled yet, so the export contains only the JSON." : "";
-      setToast({ text: `Exported ${r.count} labelled frames to ${r.path}${none}${kept}` });
+      const left = r.excluded ? `\n${r.excluded} frames not reviewed were left out.` : "";
+      setToast({ text: `Exported ${r.count} labelled frames to ${r.path}${none}${left}${kept}` });
     } catch (e) {
       handleError(e);
     } finally {
       setExporting(false);
+    }
+  }
+
+  /** Frames still to review: ask what to do with them, unless a dialog must not open now. */
+  const exportClick = () => {
+    if (unreviewed === 0) return void doExport(null);
+    const blocked = dialogBlocked(tool, seedPending);
+    if (blocked) return setHint(blocked);
+    setExportAsk(true);
+  };
+
+  async function retrySam() {
+    try {
+      setSeedStatus(await call<SeedStatus>("seed_retry"));
+    } catch (e) {
+      setToast({ text: (e as Error).message, error: true });
     }
   }
 
@@ -810,6 +861,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             );
           })}
         </div>
+        {seedStatus?.state === "error" && (
+          <button onClick={() => void retrySam()} title={seedStatus.error ?? ""}>
+            Retry SAM
+          </button>
+        )}
         <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame (C; Shift+C: only the active tag)">
           Copy ⇢
         </button>
@@ -832,7 +888,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (H)">
           {showRegions ? "Hide labels" : "Show labels"}
         </button>
-        <button className="primary" disabled={exporting} onClick={doExport} title="VoTT JSON export, only labelled frames">
+        <button className="primary" disabled={exporting} onClick={exportClick} title="VoTT JSON export, only labelled frames">
           {exporting ? "Exporting…" : "Export"}
         </button>
       </header>
@@ -867,7 +923,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             <span className="muted">no active tag</span>
           )}
         </div>
-        <PropagationBar n={propN} onN={(n) => { const v = clampN(n); setPropN(v); void window.settings.setPropagateN(v); }}
+        <PropagationBar nText={nText} onNText={setNText} onNCommit={commitN}
           fromReason={fromReason} onForward={() => propagateFrom(1)} onBack={() => propagateFrom(-1)}
           interval={interval} onStart={() => markInterval("start")} onEnd={() => markInterval("end")}
           onRange={propagateInterval} busy={progress !== null} />
@@ -1011,6 +1067,13 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           text={`This propagation wrote ${undoAsk.frames} frames: those you have not reviewed yet will be removed. Frames you already reviewed stay as they are.`}
           confirm="Yes, undo propagation" cancel="No, keep it"
           onCancel={() => setUndoAsk(null)} onConfirm={confirmUndo} />
+      )}
+      {exportAsk && (
+        <ConfirmDialog title="Export"
+          text={`${unreviewed} propagated frames are not reviewed yet. Include them in the export?`}
+          confirm="Save all" cancel="Save reviewed only"
+          onConfirm={() => { setExportAsk(false); void doExport(true); }}
+          onCancel={() => { setExportAsk(false); void doExport(false); }} />
       )}
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} onClick={() => setToast(null)}>

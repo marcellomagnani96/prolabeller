@@ -16,6 +16,13 @@ export function clampN(n: number): number {
   return Math.max(1, Math.min(100, Math.round(n)));
 }
 
+/** What the text typed in the N field means: the clamped number, or `last` when it is empty or not a number. */
+export function parseN(text: string, last: number): number {
+  if (text.trim() === "") return last;
+  const n = Number(text);
+  return Number.isFinite(n) ? clampN(n) : last;
+}
+
 /** A user frame: regions, and either not propagated or propagated and then accepted/corrected. */
 export function isAnchor(f: FrameInfo | null | undefined): boolean {
   if (!f || f.regions.length === 0) return false;
