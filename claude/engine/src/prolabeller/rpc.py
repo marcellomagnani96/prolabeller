@@ -374,57 +374,77 @@ class Session:
             raise RpcError("This propagation is no longer available: run it again.")
         vid = run["video_id"]
         anchors = self._anchors(vid)
-        snapshot = []  # (frame id, t, regions before, review before)
-        if run["promoted"] is not None:
-            fid = self._frame_id(vid, run["promoted"])
-            review = self.sidecar.review(fid)
-            if review and review["state"] in ("todo", "rejected"):
-                snapshot.append((fid, self._grid_t(run["promoted"]), None, copy.deepcopy(review)))
-                self.sidecar.set_review_state(fid, "accepted", annotator)
-        written = 0
-        for r in run["frames"]:
-            if r.index in anchors:
-                continue  # became one of the user's frames while SAM was working: never overwritten
-            t = self._grid_t(r.index)
-            fid = self._frame_id(vid, r.index)
-            old_review = copy.deepcopy(self.sidecar.review(fid))
-            source = self._frame_id(vid, r.source)
-            regions = [make_region(tag, pts) for tag in sorted(r.polygons) for pts in r.polygons[tag]]
-            prov = {g["id"]: {"tool": "propagated", "propagation": {"run": run_id, "from": source}} for g in regions}
-            _, old = self._write_frame(vid, t, regions, annotator, prov, None)
-            self.sidecar.set_review(fid, {"run": run_id, "from": source, "state": "todo", "suspicious": r.reason,
-                                          "model": run["model"], "device": run["device"]})
-            snapshot.append((fid, t, old, old_review))
-            written += 1
-        self.sidecar.add_run(run_id, {"video": vid, "mode": run["mode"], "tags": run["tags"], "frames": written,
-                                      "suspicious": sum(1 for f in run["frames"] if f.reason), "ms": run["ms"],
-                                      "model": run["model"], "device": run["device"], "by": annotator})
-        self.sidecar.save()
-        self._undo[run_id] = (vid, snapshot)
+        # a frame that became one of the user's while SAM was working is never overwritten
+        frames = [r for r in run["frames"] if r.index not in anchors]
+        try:  # before touching anything: if VoTT saved the project, nothing is written and the run stays available
+            self.project.check_unchanged([self._frame_id(vid, r.index) for r in frames] + [vid])
+        except ProjectChangedError:
+            self._pending[run_id] = run
+            raise
+        snapshot = []  # (frame id, t, regions before, review before), in the order written
+        written = suspicious = 0
+        done = False
+        try:
+            if run["promoted"] is not None:
+                fid = self._frame_id(vid, run["promoted"])
+                review = self.sidecar.review(fid)
+                if review and review["state"] in ("todo", "rejected"):
+                    snapshot.append((fid, self._grid_t(run["promoted"]), None, copy.deepcopy(review)))
+                    self.sidecar.set_review_state(fid, "accepted", annotator)
+            for r in frames:
+                t = self._grid_t(r.index)
+                fid = self._frame_id(vid, r.index)
+                old_review = copy.deepcopy(self.sidecar.review(fid))
+                source = self._frame_id(vid, r.source)
+                regions = [make_region(tag, pts) for tag in sorted(r.polygons) for pts in r.polygons[tag]]
+                prov = {g["id"]: {"tool": "propagated", "propagation": {"run": run_id, "from": source}}
+                        for g in regions}
+                # annotator "": a machine write is not one of the person's saves in the per-annotator log
+                _, old = self._write_frame(vid, t, regions, "", prov, None)
+                self.sidecar.set_review(fid, {"run": run_id, "from": source, "state": "todo", "suspicious": r.reason,
+                                              "model": run["model"], "device": run["device"]})
+                snapshot.append((fid, t, old, old_review))
+                written += 1
+                suspicious += 1 if r.reason else 0
+            done = True
+        finally:
+            if done or snapshot:  # also after a conflict half way: what was written is tracked and can be undone
+                self.sidecar.add_run(run_id, {"video": vid, "mode": run["mode"], "tags": run["tags"], "frames": written,
+                                              "suspicious": suspicious, "ms": run["ms"], "model": run["model"],
+                                              "device": run["device"], "by": annotator})
+                self.sidecar.save()
+                self._undo[run_id] = (vid, snapshot)
         return {"summary": self.summary(), "written": written}
 
     def propagate_undo(self, run_id: str, annotator: str = "") -> dict:
         if run_id not in self._undo:
             raise RpcError("This propagation can no longer be undone.")
         vid, snapshot = self._undo.pop(run_id)
+        left = list(snapshot)  # not undone yet; undone from the newest
         removed = 0
-        for fid, t, old, old_review in reversed(snapshot):
-            review = self.sidecar.review(fid)
-            if old is None:  # the promoted frame: back to "to review", unless it was rejected or edited since
-                if review and review["state"] == "accepted":
+        try:
+            while left:
+                fid, t, old, old_review = left[-1]
+                review = self.sidecar.review(fid)
+                if old is None:  # the promoted frame: back to "to review", unless it was rejected or edited since
+                    if review and review["state"] == "accepted":
+                        self.sidecar.set_review(fid, old_review)
+                elif review and review.get("run") == run_id and review["state"] == "todo":  # else: reviewed since, kept
+                    self._write_frame(vid, t, old, "", {}, None)
                     self.sidecar.set_review(fid, old_review)
-                continue
-            if not review or review.get("run") != run_id or review["state"] != "todo":
-                continue  # reviewed since: kept
-            self._write_frame(vid, t, old, annotator, {}, None)
-            self.sidecar.set_review(fid, old_review)
-            removed += 1
-        self.sidecar.save()
+                    removed += 1
+                left.pop()
+        finally:  # also after a conflict half way: the sidecar matches the files, the rest can be undone again
+            self.sidecar.save()
+            if left:
+                self._undo[run_id] = (vid, left)
         return {"summary": self.summary(), "removed": removed}
 
     def set_review_state(self, video_id: str, t: float, state: str, annotator: str = "",
                          regions: list[dict] | None = None, stats: dict | None = None) -> dict:
         p = self._require_project()
+        if video_id not in p.data["assets"]:
+            raise RpcError(f"unknown video {video_id}")
         fid = self._frame_id(video_id, self._fps_index(t))
         if self.sidecar.review(fid) is None:
             raise RpcError("This frame was not propagated.")

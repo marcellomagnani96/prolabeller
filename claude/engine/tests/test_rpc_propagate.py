@@ -1,12 +1,17 @@
 """Propagation RPCs with a fake tracker: no SAM, synthetic video (conftest gray_video, 30 fps, 4 s, 320x240)."""
 
+import time
 from concurrent.futures import Future
 
 import numpy as np
 import pytest
 
 from conftest import build_vott_project, polygon
+from prolabeller import rpc
+from prolabeller.jsonio import read_json, write_json
 from prolabeller.rpc import Session, handle
+from prolabeller.sidecar import Sidecar
+from prolabeller.vott.project import ProjectChangedError, load_project
 
 
 class FakeTracker:
@@ -213,3 +218,107 @@ def test_a_propagation_from_a_replaced_project_is_dropped(session):
     r = handle(session, {"id": 2, "method": "propagate_apply", "params": {"run_id": run_id}})
     assert r["error"]["message"] == "This propagation is no longer available: run it again."
     assert all(f["review"] is None for f in session.summary()["frames"][vid(session)])
+
+
+def test_machine_writes_are_not_counted_as_the_annotators_saves(session):
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id, annotator="MM")
+    fr = frames_by_index(session)
+    for i in range(1, 6):
+        assert "MM" not in session.sidecar.data["frames"].get(fr[i]["id"], {})
+    assert session.sidecar.data["runs"][run_id]["by"] == "MM"
+    call(session, "propagate_undo", run_id=run_id, annotator="MM")
+    for i in range(1, 6):
+        assert "MM" not in session.sidecar.data["frames"].get(fr[i]["id"], {})
+
+
+def test_review_state_of_an_unknown_video_is_a_user_message(session):
+    r = handle(session, {"id": 1, "method": "set_review_state",
+                         "params": {"video_id": "nope", "t": 0.2, "state": "accepted"}})
+    assert r["error"]["message"] == "unknown video nope"
+
+
+def disk(s):
+    """What is on disk right now: (VoTT project, sidecar), read afresh."""
+    return load_project(s.project.folder), Sidecar.load(s.project.folder, s.project.name)
+
+
+def vott_saves_the_project(s):
+    """VoTT saves the project behind our back."""
+    data = read_json(s.project.vott_path)
+    data["tags"].append({"name": "added in VoTT", "color": "#000000"})
+    time.sleep(0.01)
+    write_json(s.project.vott_path, data)
+
+
+def test_a_conflict_while_applying_leaves_no_untracked_polygons(session, monkeypatch):
+    run_id = started(session)
+    real, calls = rpc.set_frame_regions, []
+
+    def flaky(*a, **kw):
+        calls.append(1)
+        if len(calls) == 3:
+            raise ProjectChangedError("VoTT saved the project")
+        return real(*a, **kw)
+
+    monkeypatch.setattr("prolabeller.rpc.set_frame_regions", flaky)
+    r = handle(session, {"id": 1, "method": "propagate_apply", "params": {"run_id": run_id, "annotator": "MM"}})
+    assert r["error"]["code"] == "project_changed"
+    ids = {i: session._frame_id(vid(session), i) for i in range(1, 6)}
+    project, sidecar = disk(session)
+    for i in (1, 2):  # written before the conflict: on disk with a review entry
+        assert project.regions(ids[i]) and sidecar.review(ids[i])["state"] == "todo"
+    for i in (3, 4, 5):
+        assert not project.regions(ids[i]) and sidecar.review(ids[i]) is None
+    assert sidecar.data["runs"][run_id]["frames"] == 2
+    r = call(session, "propagate_undo", run_id=run_id)
+    assert r["removed"] == 2
+    project, sidecar = disk(session)
+    for i in range(1, 6):
+        assert not project.regions(ids[i]) and sidecar.review(ids[i]) is None
+
+
+def test_a_conflict_before_applying_writes_nothing_and_the_run_can_be_applied_again(session):
+    run_id = started(session)
+    vott_saves_the_project(session)
+    r = handle(session, {"id": 1, "method": "propagate_apply", "params": {"run_id": run_id}})
+    assert r["error"]["code"] == "project_changed"
+    project, sidecar = disk(session)
+    assert sidecar.data["propagation"] == {} and sidecar.data["runs"] == {}
+    assert all(not project.regions(f["id"]) for i, f in frames_by_index(session).items() if 1 <= i <= 5)
+    assert all(f["review"] is None for f in session.summary()["frames"][vid(session)])
+    session.project.reload()  # the project is read again, then the same run goes through
+    assert call(session, "propagate_apply", run_id=run_id)["written"] == 5
+
+
+def test_a_conflict_before_applying_a_promotion_changes_nothing(session):
+    call(session, "propagate_apply", run_id=started(session))
+    r = call(session, "propagate_start", video_id=vid(session), mode="promote", t=3 / 15, tags=["FD"])
+    vott_saves_the_project(session)
+    r = handle(session, {"id": 1, "method": "propagate_apply", "params": {"run_id": r["run_id"]}})
+    assert r["error"]["code"] == "project_changed"
+    assert frames_by_index(session)[3]["review"]["state"] == "todo"  # not accepted
+    assert disk(session)[1].review(frames_by_index(session)[3]["id"])["state"] == "todo"
+
+
+def test_a_conflict_while_undoing_keeps_the_rest_of_the_undo(session, monkeypatch):
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id)
+    real, calls = rpc.set_frame_regions, []
+
+    def flaky(*a, **kw):
+        calls.append(1)
+        if len(calls) == 3:
+            raise ProjectChangedError("VoTT saved the project")
+        return real(*a, **kw)
+
+    monkeypatch.setattr("prolabeller.rpc.set_frame_regions", flaky)
+    r = handle(session, {"id": 1, "method": "propagate_undo", "params": {"run_id": run_id}})
+    assert r["error"]["code"] == "project_changed"
+    fr = frames_by_index(session)
+    project, sidecar = disk(session)
+    for i in (5, 4):  # undone, newest first: on disk without regions and without review entry
+        assert not project.regions(fr[i]["id"]) and sidecar.review(fr[i]["id"]) is None
+    for i in (1, 2, 3):  # not undone yet: still propagated, consistently
+        assert project.regions(fr[i]["id"]) and sidecar.review(fr[i]["id"])["state"] == "todo"
+    assert call(session, "propagate_undo", run_id=run_id)["removed"] == 3  # the rest can still be undone
