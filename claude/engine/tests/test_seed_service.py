@@ -183,3 +183,13 @@ def test_load_error_is_reported(tmp_path):
         service.prepare("v@1", IMG).result(5)
     assert service.status()["state"] == "error" and "not found" in service.status()["error"]
     service.shutdown()
+
+
+def test_a_dropped_model_is_released(made):
+    service, seeders = made
+    released = []
+    service.prepare("k", IMG).result(5)
+    seeders[0].release = lambda: released.append(True)
+    service.configure("base_plus")
+    service.prepare("k2", IMG).result(5)
+    assert released == [True]

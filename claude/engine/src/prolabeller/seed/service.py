@@ -55,8 +55,10 @@ class SeedService:
             if self._seeder is not None and self._built_for == self._size:
                 return self._seeder
             size = self._size
-            self._seeder, self._built_for = None, None  # drop the outdated model before loading the next one
+            old, self._seeder, self._built_for = self._seeder, None, None  # drop the outdated model first
             self._loading, self._state, self._error = True, "loading", None
+        if old is not None and hasattr(old, "release"):
+            old.release()  # empty the MPS/CUDA cache before loading the next model (parked from M2)
         try:
             seeder = self._factory(size)  # slow: outside the lock
         except Exception as e:
