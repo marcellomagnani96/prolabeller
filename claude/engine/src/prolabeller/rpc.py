@@ -348,6 +348,7 @@ class Session:
         size = self.project.data["assets"][video_id]["size"]
         video_size = (size["width"], size["height"])
         fps = self.project.fps
+        pending = self._pending  # a run that ends after the project was replaced lands in the old dict: dropped
 
         def work(tracker, progress, should_stop):
             t0 = time.perf_counter()
@@ -361,8 +362,8 @@ class Session:
                 reader.close()
             run_id = new_region_id()
             ms = round((time.perf_counter() - t0) * 1000)
-            self._pending[run_id] = {"video_id": video_id, "frames": frames, "mode": mode, "tags": sorted(tags),
-                                     "promoted": promoted, "model": tracker.size, "device": tracker.device, "ms": ms}
+            pending[run_id] = {"video_id": video_id, "frames": frames, "mode": mode, "tags": sorted(tags),
+                               "promoted": promoted, "model": tracker.size, "device": tracker.device, "ms": ms}
             return {"run_id": run_id, "frames": len(frames), "suspicious": sum(1 for f in frames if f.reason), "ms": ms}
 
         return self.seed.propagate(work)

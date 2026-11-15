@@ -190,3 +190,26 @@ def test_export_reviewed_only_leaves_todo_frames_out_and_is_remembered(session, 
     assert session.sidecar.data["export_unreviewed"] is False
     call(session, "export")
     assert len(seen["exclude"]) == 4  # remembered
+
+
+class DeferredService(FakeService):
+    """Like FakeService, but the work runs when the test says so (SAM is slow: the user can reopen the project)."""
+
+    def propagate(self, work):
+        self.work, self.future = work, Future()
+        return self.future
+
+    def finish(self):
+        self.future.set_result(self.work(FakeTracker(), lambda d, t: None, lambda: False))
+
+
+def test_a_propagation_from_a_replaced_project_is_dropped(session):
+    session.seed = DeferredService()
+    reply = handle(session, {"id": 1, "method": "propagate_start", "params": {
+        "video_id": vid(session), "mode": "interval", "t_start": 0.0, "t_end": 0.4, "tags": ["FD"]}})
+    session.open_project(str(session.project.folder))  # the project is replaced while SAM is still working
+    session.seed.finish()
+    run_id = reply.result(5)["result"]["run_id"]
+    r = handle(session, {"id": 2, "method": "propagate_apply", "params": {"run_id": run_id}})
+    assert r["error"]["message"] == "This propagation is no longer available: run it again."
+    assert all(f["review"] is None for f in session.summary()["frames"][vid(session)])
