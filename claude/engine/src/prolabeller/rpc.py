@@ -348,6 +348,7 @@ class Session:
         size = self.project.data["assets"][video_id]["size"]
         video_size = (size["width"], size["height"])
         fps = self.project.fps
+        plan = {k: kw[k] for k in ("t", "direction", "n", "t_start", "t_end") if k in kw}  # for the run log
         pending = self._pending  # a run that ends after the project was replaced lands in the old dict: dropped
 
         def work(tracker, progress, should_stop):
@@ -363,7 +364,8 @@ class Session:
             run_id = new_region_id()
             ms = round((time.perf_counter() - t0) * 1000)
             pending[run_id] = {"video_id": video_id, "frames": frames, "mode": mode, "tags": sorted(tags),
-                               "promoted": promoted, "model": tracker.size, "device": tracker.device, "ms": ms}
+                               "promoted": promoted, "model": tracker.size, "device": tracker.device, "ms": ms,
+                               "plan": plan}
             return {"run_id": run_id, "frames": len(frames), "suspicious": sum(1 for f in frames if f.reason), "ms": ms}
 
         return self.seed.propagate(work)
@@ -411,7 +413,7 @@ class Session:
             if done or snapshot:  # also after a conflict half way: what was written is tracked and can be undone
                 self.sidecar.add_run(run_id, {"video": vid, "mode": run["mode"], "tags": run["tags"], "frames": written,
                                               "suspicious": suspicious, "ms": run["ms"], "model": run["model"],
-                                              "device": run["device"], "by": annotator})
+                                              "device": run["device"], "by": annotator, **run["plan"]})
                 self.sidecar.save()
                 self._undo[run_id] = (vid, snapshot)
         return {"summary": self.summary(), "written": written}

@@ -322,3 +322,14 @@ def test_a_conflict_while_undoing_keeps_the_rest_of_the_undo(session, monkeypatc
     for i in (1, 2, 3):  # not undone yet: still propagated, consistently
         assert project.regions(fr[i]["id"]) and sidecar.review(fr[i]["id"])["state"] == "todo"
     assert call(session, "propagate_undo", run_id=run_id)["removed"] == 3  # the rest can still be undone
+
+
+def test_the_run_log_keeps_the_plan_parameters(session):
+    run_id = started(session)
+    call(session, "propagate_apply", run_id=run_id)
+    run = session.sidecar.data["runs"][run_id]
+    assert run["t_start"] == 0.0 and run["t_end"] == 0.4 and "n" not in run and "t" not in run
+    r = call(session, "propagate_start", video_id=vid(session), mode="frame", t=0.4, direction=-1, n=3, tags=["FD"])
+    call(session, "propagate_apply", run_id=r["run_id"])
+    run = session.sidecar.data["runs"][r["run_id"]]
+    assert run["t"] == 0.4 and run["direction"] == -1 and run["n"] == 3 and "t_start" not in run
