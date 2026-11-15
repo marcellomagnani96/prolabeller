@@ -68,3 +68,9 @@ export function setSamSize(size: string): void {
   s.samSize = size;
   save(s);
 }
+
+export function setPropagateN(n: number): void {
+  const s = loadSettings();
+  s.propagateN = n;
+  save(s);
+}

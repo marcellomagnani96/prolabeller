@@ -4,11 +4,12 @@ interface Props {
   total: number;
   index: number;
   tagged: number[];
+  range?: [number, number] | null;
   onSeek: (index: number) => void;
 }
 
 /** Whole-video strip: a tick for every labelled frame, a cursor for the current one. */
-export function Timeline({ total, index, tagged, onSeek }: Props) {
+export function Timeline({ total, index, tagged, range, onSeek }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const pct = (i: number) => (total > 1 ? (i / (total - 1)) * 100 : 0);
 
@@ -33,6 +34,9 @@ export function Timeline({ total, index, tagged, onSeek }: Props) {
         window.addEventListener("mouseup", up);
       }}
     >
+      {range && (
+        <div className="range" style={{ left: `${pct(range[0])}%`, width: `${pct(range[1]) - pct(range[0])}%` }} />
+      )}
       {tagged.map((i) => (
         <div key={i} className="tick" style={{ left: `${pct(i)}%` }} />
       ))}
