@@ -116,3 +116,9 @@ export function dialogBlocked(tool: string, seedPending: boolean): string | null
   if (tool === "polygon") return "Finish or cancel the current outline first, then switch to Select (S).";
   return null;
 }
+
+/** Export with frames still to review: Enter (the confirm button) repeats the project's remembered choice. */
+export function exportButtons(remembered: boolean): { confirm: string; cancel: string; confirmIncludes: boolean } {
+  const all = "Save all", reviewed = "Save reviewed only";
+  return remembered ? { confirm: all, cancel: reviewed, confirmIncludes: true } : { confirm: reviewed, cancel: all, confirmIncludes: false };
+}

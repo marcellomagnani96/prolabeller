@@ -127,6 +127,7 @@ class Session:
         return {"name": p.name, "folder": str(p.folder), "fps": p.fps, "tags": p.tags,
                 "security_token": p.data.get("securityToken"),
                 "approach": self.sidecar.approach, "master": self.sidecar.master,
+                "export_unreviewed": self.sidecar.data["export_unreviewed"],
                 "videos": videos, "frames": frames}
 
     # --- methods ------------------------------------------------------------

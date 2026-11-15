@@ -18,7 +18,7 @@ import { call, EngineError } from "../engine";
 import { History, reviewBeforeEdit, reviewReplay, type Change, type PropagationChange } from "../history";
 import { assignKey, defaultKeymap, resolveHotkeys, type Keymap } from "../keys";
 import {
-  bannerLabel, clampN, dialogBlocked, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, clampN, dialogBlocked, exportButtons, isAnchor, LONG_STRETCH, N_DEFAULT, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
   type Filter, type Interval,
 } from "../propagation";
 import { copyRegions, lastLabelledBefore, makeRegion, withFrame, withPoints, withTag } from "../regions";
@@ -809,6 +809,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       const kept = r.previous ? `\nThe previous export was kept in ${r.previous}` : "";
       const none = r.count === 0 ? "\nNo frame is labelled yet, so the export contains only the JSON." : "";
       const left = r.excluded ? `\n${r.excluded} frames not reviewed were left out.` : "";
+      // the engine remembers an explicit choice: the next export dialog offers it on Enter
+      if (include !== null) setProject((p) => (p ? { ...p, export_unreviewed: include } : p));
       setToast({ text: `Exported ${r.count} labelled frames to ${r.path}${none}${left}${kept}` });
     } catch (e) {
       handleError(e);
@@ -1084,13 +1086,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           confirm="Yes, undo propagation" cancel="No, keep it"
           onCancel={() => setUndoAsk(null)} onConfirm={confirmUndo} />
       )}
-      {exportAsk && (
-        <ConfirmDialog title="Export"
-          text={`${unreviewed} propagated frames are not reviewed yet. Include them in the export?`}
-          confirm="Save all" cancel="Save reviewed only"
-          onConfirm={() => { setExportAsk(false); void doExport(true); }}
-          onCancel={() => { setExportAsk(false); void doExport(false); }} />
-      )}
+      {exportAsk && (() => {
+        const b = exportButtons(project.export_unreviewed);
+        const choose = (include: boolean) => { setExportAsk(false); void doExport(include); };
+        return (
+          <ConfirmDialog title="Export"
+            text={`${unreviewed} propagated frames are not reviewed yet. Include them in the export?`}
+            confirm={b.confirm} cancel={b.cancel}
+            onConfirm={() => choose(b.confirmIncludes)} onCancel={() => choose(!b.confirmIncludes)}
+            onEscape={() => choose(false)} />
+        );
+      })()}
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} onClick={() => setToast(null)}>
           {toast.text}

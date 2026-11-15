@@ -68,6 +68,7 @@ export interface ProjectSummary {
   security_token: string | null; // name of the VoTT token that encrypts this project
   approach: string | null; // surgical approach (from the ProLabeller sidecar)
   master: { name: string; version: string; source?: string } | null; // master applied to this project
+  export_unreviewed: boolean; // remembered export choice: include propagated frames not reviewed yet
   tags: Tag[];
   videos: VideoInfo[];
   frames: Record<string, FrameInfo[]>;

@@ -361,3 +361,10 @@ def test_undoing_a_hand_edit_back_to_todo_lets_the_propagation_undo_remove_the_f
     fr = frames_by_index(session)
     assert fr[3]["review"] is None and fr[3]["regions"] == []
 
+
+def test_the_summary_tells_the_remembered_export_choice(session, monkeypatch):
+    assert session.summary()["export_unreviewed"] is True
+    monkeypatch.setattr("prolabeller.rpc.export_vott_json", lambda p, video_paths, exclude: type(
+        "R", (), {"json_path": "x", "count": 0, "previous": None})())
+    call(session, "export", include_unreviewed=False)
+    assert session.summary()["export_unreviewed"] is False

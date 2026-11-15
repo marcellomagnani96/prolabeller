@@ -73,14 +73,15 @@ export function ProgressDialog({ done, total, onCancel }: { done: number; total:
   );
 }
 
-export function ConfirmDialog({ title, text, confirm, cancel, danger, onConfirm, onCancel }: {
+export function ConfirmDialog({ title, text, confirm, cancel, danger, onConfirm, onCancel, onEscape = onCancel }: {
   title: string; text: string; confirm: string; cancel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void;
+  onEscape?: () => void; // when Escape must not be the cancel button (default: it is)
 }) {
   const { ref, onBackdropMouseDown } = useDialogFocus();
   return (
     <div className="modal-backdrop" onMouseDown={onBackdropMouseDown} onKeyDown={(e) => {
       if (isConfirmKey(e)) onConfirm();
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") onEscape();
       e.stopPropagation();
     }}>
       <div className="modal small" tabIndex={-1} ref={ref}>

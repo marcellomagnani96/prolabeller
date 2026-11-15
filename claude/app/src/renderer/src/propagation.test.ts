@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo, Review } from "../../shared/types";
 import {
-  bannerLabel, cellKind, clampN, counts, dialogBlocked, isAnchor, matches, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, cellKind, clampN, counts, dialogBlocked, exportButtons, isAnchor, matches, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
 } from "./propagation";
 
 const square = { id: "r", type: "POLYGON" as const, tags: ["FD"], boundingBox: { height: 1, width: 1, left: 0, top: 0 },
@@ -116,5 +116,12 @@ describe("dialogs", () => {
     expect(dialogBlocked("sam", true)).toMatch(/outline/);
     expect(dialogBlocked("grow", true)).toMatch(/outline/);
     expect(dialogBlocked("polygon", false)).toMatch(/Select/);
+  });
+});
+
+describe("export dialog", () => {
+  it("Enter repeats the choice remembered for the project; Escape is always the safe one", () => {
+    expect(exportButtons(true)).toEqual({ confirm: "Save all", cancel: "Save reviewed only", confirmIncludes: true });
+    expect(exportButtons(false)).toEqual({ confirm: "Save reviewed only", cancel: "Save all", confirmIncludes: false });
   });
 });
