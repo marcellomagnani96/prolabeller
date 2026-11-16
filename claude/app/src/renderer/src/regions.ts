@@ -1,6 +1,7 @@
 // Pure helpers on regions and frames (no React, no engine): easy to test.
 import { STATE_TAGGED, type FrameInfo, type Point, type ProjectSummary, type Region } from "../../shared/types";
 import { boundingBox } from "./geometry";
+import { isAnchor } from "./propagation";
 
 const SHORTID = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
 
@@ -30,7 +31,8 @@ export function withTag(region: Region, tag: string): Region {
 export function lastLabelledBefore(frames: FrameInfo[], t: number): FrameInfo | null {
   let best: FrameInfo | null = null;
   for (const f of frames) {
-    if (f.state === STATE_TAGGED && f.regions.length > 0 && f.timestamp < t - 1e-6) {
+    // propagated frames count only once accepted or corrected (isAnchor): C never copies an unchecked SAM frame
+    if (f.state === STATE_TAGGED && isAnchor(f) && f.timestamp < t - 1e-6) {
       if (!best || f.timestamp > best.timestamp) best = f;
     }
   }

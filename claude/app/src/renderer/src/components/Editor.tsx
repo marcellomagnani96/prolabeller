@@ -131,7 +131,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     return m;
   }, [clipFrames, fps]);
   const taggedIndexes = useMemo(
-    () => [...framesByIndex.entries()].filter(([, f]) => f.state === STATE_TAGGED).map(([i]) => i).sort((a, b) => a - b),
+    // your frames (and accepted/corrected ones): Shift+arrows and the timeline marks skip unchecked SAM frames
+    () => [...framesByIndex.entries()].filter(([, f]) => f.state === STATE_TAGGED && isAnchor(f)).map(([i]) => i).sort((a, b) => a - b),
     [framesByIndex],
   );
   const current = framesByIndex.get(index) ?? null;

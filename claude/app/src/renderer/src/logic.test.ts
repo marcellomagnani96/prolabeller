@@ -75,6 +75,16 @@ describe("regions", () => {
     expect(lastLabelledBefore(frames, 1)).toBeNull();
   });
 
+  it("skips propagated frames not reviewed yet or rejected; accepted and corrected count as labelled", () => {
+    const rev = (state: "todo" | "accepted" | "corrected" | "rejected") => ({ state, suspicious: null, run: "x" }) as never;
+    const withProp = (state: "todo" | "accepted" | "corrected" | "rejected"): FrameInfo[] =>
+      [...frames, { id: "p", timestamp: 7, state: 2, regions: [makeRegion("FD", SQ, "r4")], review: rev(state) }];
+    expect(lastLabelledBefore(withProp("todo"), 9)?.id).toBe("c");
+    expect(lastLabelledBefore(withProp("rejected"), 9)?.id).toBe("c");
+    expect(lastLabelledBefore(withProp("accepted"), 9)?.id).toBe("p");
+    expect(lastLabelledBefore(withProp("corrected"), 9)?.id).toBe("p");
+  });
+
   it("copies regions with new ids and remembers the source", () => {
     const { regions, copiedFrom } = copyRegions(frames[0].regions);
     expect(regions.map((r) => r.tags[0])).toEqual(["FD", "TD"]);
