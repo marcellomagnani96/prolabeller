@@ -24,7 +24,6 @@ _AUTO_ORDER = {  # most accurate first where there is acceleration, best comprom
 }
 IMG_MEAN = (0.485, 0.456, 0.406)  # sam2.utils.misc.load_video_frames defaults
 IMG_STD = (0.229, 0.224, 0.225)
-OFFLOAD_AFTER = 60  # longer stretches keep their frames in normal memory, not on the GPU
 
 
 class SeedError(Exception):
@@ -78,6 +77,31 @@ def _frames_tensor(frames: list[np.ndarray], size: int):
     return out
 
 
+class _LazyFrames:
+    """The frames as sam2 reads them (``images[i]``), each prepared only when SAM reaches it.
+
+    sam2 reads one frame at a time, so the ~12 MB per frame of a prepared tensor is never kept for a whole stretch.
+    """
+
+    def __init__(self, frames: list[np.ndarray], size: int):
+        self._frames, self._size = frames, size
+
+    def __len__(self) -> int:
+        return len(self._frames)
+
+    def __getitem__(self, i: int):
+        return _frames_tensor([self._frames[i]], self._size)[0]
+
+
+def _prune_memory(state, frame_idx: int, keep: int) -> None:
+    """Drop SAM's per-frame outputs it will never read again (it looks back at most ``keep`` frames): memory stays
+    flat on long stretches and the masks are the same."""
+    for obj in state["output_dict_per_obj"].values():
+        old = [k for k in obj["non_cond_frame_outputs"] if abs(k - frame_idx) > keep]
+        for k in old:
+            del obj["non_cond_frame_outputs"][k]
+
+
 @contextlib.contextmanager
 def _frames_from_memory(images, height: int, width: int):
     """sam2's init_state only reads frames from disk: hand it ours instead (no JPEGs of patient video on disk)."""
@@ -86,7 +110,7 @@ def _frames_from_memory(images, height: int, width: int):
     original = svp.load_video_frames
 
     def load(**kw):
-        return (images if kw["offload_video_to_cpu"] else images.to(kw["compute_device"])), height, width
+        return images, height, width  # each frame goes to the GPU when SAM reads it
 
     svp.load_video_frames = load
     try:
@@ -197,14 +221,17 @@ class SamSeeder:
         torch = self._torch
         tags = sorted(masks)
         h, w = frames[0].shape[:2]
-        images = _frames_tensor(frames, self._video.image_size)
+        images = _LazyFrames(frames, self._video.image_size)
+        v = self._video
+        keep = max(v.max_obj_ptrs_in_encoder, v.num_maskmem * v.memory_temporal_stride_for_eval)
         with torch.inference_mode(), self._context(), _fast_attention(self.device):
             with _frames_from_memory(images, h, w):
-                state = self._video.init_state(video_path="<memory>", offload_video_to_cpu=len(frames) > OFFLOAD_AFTER)
+                state = self._video.init_state(video_path="<memory>", offload_video_to_cpu=True)
             try:
                 for k, tag in enumerate(tags):
                     self._video.add_new_mask(state, frame_idx=start, obj_id=k, mask=np.asarray(masks[tag], bool))
                 for i, obj_ids, logits in self._video.propagate_in_video(state, start_frame_idx=start, reverse=reverse):
+                    _prune_memory(state, i, keep)
                     if i == start:
                         continue
                     out = {}

@@ -35,6 +35,10 @@ def anchor_masks(regions: list[dict], tags: set[str], shape: tuple[int, int], sc
     return {t: polygons_to_mask(polys, shape, scale) for t, polys in by_tag.items()}
 
 
+def _unpack(packed: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    return np.unpackbits(packed, count=shape[0] * shape[1]).reshape(shape).astype(bool)
+
+
 def _tags_of(regions: list[dict], tags: set[str]) -> set[str]:
     return {r["tags"][0] for r in regions if r.get("tags") and r["tags"][0] in tags and len(r.get("points", [])) >= 3}
 
@@ -87,7 +91,8 @@ def run(tracker, frame_at: Callable[[int], np.ndarray], stretches: list[Stretch]
                     got = sides[side].setdefault(first + local, {})
                     for tag, (m, conf) in out.items():
                         area = int(m.sum())
-                        got[tag] = TagResult(m, conf, suspicion(tag, prev[tag], area, conf))
+                        # kept packed (1 bit per pixel) until the stretch is merged: 8x less memory on long stretches
+                        got[tag] = TagResult(np.packbits(m), conf, suspicion(tag, prev[tag], area, conf))
                         if area:  # compare with the last real area, so every empty frame stays flagged
                             prev[tag] = area
                     done += 1
@@ -95,7 +100,7 @@ def run(tracker, frame_at: Callable[[int], np.ndarray], stretches: list[Stretch]
         offset = 1 if s.left is not None else 0
         for k, i in enumerate(s.frames):
             merged = merge(i, s.left, s.right, sides["fwd"].get(k + offset), sides["bwd"].get(k + offset))
-            polygons = {t: p for t, r in merged.items() if (p := mask_to_polygons(r.mask, detail, video_size))}
+            polygons = {t: p for t, r in merged.items() if (p := mask_to_polygons(_unpack(r.mask, (h, w)), detail, video_size))}
             side = nearer_side(i, s.left, s.right)
             results.append(FrameResult(i, polygons, frame_reason(merged), s.left if side == "left" else s.right))
     return results

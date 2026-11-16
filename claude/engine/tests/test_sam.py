@@ -169,3 +169,26 @@ def test_fast_attention_matches_torch_and_is_undone():
     assert torch.allclose(out, F.scaled_dot_product_attention(q, k, v), atol=1e-5)
     with _fast_attention("cpu"):
         assert tr.F is F  # other devices keep the fused kernel
+
+
+def test_lazy_frames_prepare_one_frame_at_a_time_like_the_full_tensor():
+    from prolabeller.seed.sam import _LazyFrames, _frames_tensor
+
+    rng = np.random.default_rng(0)
+    frames = [rng.integers(0, 255, (40, 60, 3), dtype=np.uint8) for _ in range(3)]
+    lazy = _LazyFrames(frames, 32)
+    full = _frames_tensor(frames, 32)
+    assert len(lazy) == 3
+    for i in range(3):
+        assert (lazy[i] == full[i]).all()
+
+
+def test_prune_memory_keeps_only_the_frames_sam_still_reads():
+    from prolabeller.seed.sam import _prune_memory
+
+    state = {"output_dict_per_obj": {0: {"non_cond_frame_outputs": {k: object() for k in range(40)},
+                                         "cond_frame_outputs": {0: object()}}}}
+    _prune_memory(state, 39, 16)
+    obj = state["output_dict_per_obj"][0]
+    assert sorted(obj["non_cond_frame_outputs"]) == list(range(23, 40))
+    assert 0 in obj["cond_frame_outputs"]  # the starting frame (the user's mask) is never dropped
