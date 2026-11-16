@@ -156,3 +156,10 @@ export interface AppSettings {
   propagateN?: number; // N frames for P / Shift+P (10 by default)
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
 }
+
+/** Window look (macOS title bar and translucency). */
+export interface LookApi {
+  platform: string;
+  setVibrancy(on: boolean): Promise<void>;
+  setTitleBarHeight(px: number): Promise<void>;
+}

@@ -18,6 +18,8 @@ function createWindow(): void {
     minHeight: 640,
     backgroundColor: "#1e1f22",
     title: "ProLabeller",
+    // macOS: the traffic lights sit inside the app's own top bar (no separate grey title bar).
+    ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 15 } } : {}),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -31,6 +33,14 @@ function createWindow(): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("look:setVibrancy", (_e, on: boolean) => {
+    if (process.platform !== "darwin" || !win) return;
+    win.setVibrancy(on ? "sidebar" : null);
+    win.setBackgroundColor(on ? "#00000000" : "#1e1f22");
+  });
+  ipcMain.handle("look:setTitleBarHeight", (_e, px: number) => {
+    if (process.platform === "darwin" && win) win.setWindowButtonPosition({ x: 16, y: Math.max(6, Math.round((px - 16) / 2)) });
+  });
   ipcMain.handle("engine:call", async (_e, method: string, params: Record<string, unknown>): Promise<EngineReply> => {
     try {
       return { ok: true, result: await engine.call(method, params) };

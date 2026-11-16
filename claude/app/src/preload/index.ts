@@ -1,6 +1,6 @@
 // The only bridge between the web UI and the rest of the system (contextIsolation + sandbox).
 import { contextBridge, ipcRenderer } from "electron";
-import type { DialogsApi, EngineApi, SecurityToken, SettingsApi } from "../shared/types";
+import type { DialogsApi, EngineApi, LookApi, SecurityToken, SettingsApi } from "../shared/types";
 
 const engine: EngineApi = {
   call: (method, params = {}) => ipcRenderer.invoke("engine:call", method, params),
@@ -25,6 +25,13 @@ const settings: SettingsApi = {
   setPropagateN: (n) => ipcRenderer.invoke("settings:setPropagateN", n),
 };
 
+const look: LookApi = {
+  platform: process.platform,
+  setVibrancy: (on) => ipcRenderer.invoke("look:setVibrancy", on),
+  setTitleBarHeight: (px) => ipcRenderer.invoke("look:setTitleBarHeight", px),
+};
+
 contextBridge.exposeInMainWorld("engine", engine);
 contextBridge.exposeInMainWorld("dialogs", dialogs);
 contextBridge.exposeInMainWorld("settings", settings);
+contextBridge.exposeInMainWorld("look", look);

@@ -1,4 +1,5 @@
 import type { Interval } from "../propagation";
+import { Icon } from "../theme/Icon";
 
 interface Props {
   nText: string; // what is typed in the N field (it may be empty or out of range until the field loses focus)
@@ -22,10 +23,10 @@ export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForwar
     <div className="prop-bar">
       <span className="prop-label">From this frame</span>
       <button disabled={off} onClick={onBack} title={fromReason ?? "Propagate back (⇧P)"}>
-        ◀ Propagate back <kbd>⇧P</kbd>
+        <Icon name="prop-back" /> Propagate back <kbd>⇧P</kbd>
       </button>
       <button disabled={off} onClick={onForward} title={fromReason ?? "Propagate forward (P)"}>
-        Propagate forward ▶ <kbd>P</kbd>
+        <Icon name="prop-forward" /> Propagate forward <kbd>P</kbd>
       </button>
       <label className="muted">
         N <input type="number" min={1} max={100} value={nText} onChange={(e) => onNText(e.target.value)} onBlur={onNCommit} />
@@ -33,13 +34,13 @@ export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForwar
       <span className="divider" />
       <span className="prop-label">Interval</span>
       <button disabled={busy} onClick={onStart} className={interval.start !== null ? "selected" : ""}>
-        Start <kbd>[</kbd>
+        <Icon name="range-start" /> Start <kbd>[</kbd>
       </button>
       <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""}>
-        End <kbd>]</kbd>
+        <Icon name="range-end" /> End <kbd>]</kbd>
       </button>
       <button className="primary" disabled={busy || !ready} onClick={onRange}>
-        Propagate interval
+        <Icon name="prop-range" /> Propagate interval
       </button>
     </div>
   );

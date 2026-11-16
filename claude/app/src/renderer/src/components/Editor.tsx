@@ -38,6 +38,8 @@ import { ReviewStrip } from "./ReviewStrip";
 import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
+import { Icon } from "../theme/Icon";
+import { useTheme } from "../theme/ThemeContext";
 
 interface Props {
   project: ProjectSummary;
@@ -55,6 +57,7 @@ const NO_REGIONS: Region[] = [];
 const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "#4f6bed", "#e3008c", "#00b294"];
 
 export function Editor({ project, setProject, master, annotator, onClose }: Props) {
+  const { theme } = useTheme();
   const [videoId, setVideoId] = useState<string>(project.videos[0]?.id ?? "");
   const [index, setIndex] = useState(0);
   const [showRegions, setShowRegions] = useState(true);
@@ -848,52 +851,56 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     }
   }
 
+  const tools = (
+    <div className={theme.layoutTools === "top" ? "segmented" : "tool-rail"}>
+      {(
+        [
+          ["select", "Select", "S", "select"],
+          ["polygon", "Polygon", "D", "polygon"],
+          ["lasso", "Lasso", "L", "lasso"],
+          ["sam", "SAM", "A", "sam"],
+          ["grow", "Grow", "G", "grow"],
+        ] as const
+      ).map(([k, label, keyName, icon]) => {
+        const off = k === "sam" && samBlocked !== null;
+        return (
+          <button key={k} className={tool === k ? "selected" : ""} disabled={off} onClick={() => setTool(k)}
+            title={off ? samBlocked : `${label} (${keyName})`}>
+            <Icon name={icon} /> {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   const activeColor = project.tags.find((tg) => tg.name === activeTag)?.color;
   const nextUndo = history.current.nextUndo;
   const nextRedo = history.current.nextRedo;
 
   return (
-    <div className="editor">
+    <div className={`editor tools-${theme.layoutTools} tags-${theme.layoutTags}`}>
       <header className="toolbar">
         <button onClick={onClose} title="Back to home">
-          ◂ Home
+          <Icon name="home" /> Home
         </button>
         <span className="project-name">{project.name}</span>
         {project.approach && <span className="chip">{project.approach}</span>}
         <span className="divider" />
-        <div className="segmented">
-          {(
-            [
-              ["select", "Select", "S"],
-              ["polygon", "Polygon", "D"],
-              ["lasso", "Lasso", "L"],
-              ["sam", "SAM", "A"],
-              ["grow", "Grow", "G"],
-            ] as const
-          ).map(([k, label, keyName]) => {
-            const off = k === "sam" && samBlocked !== null;
-            return (
-              <button key={k} className={tool === k ? "selected" : ""} disabled={off} onClick={() => setTool(k)}
-                title={off ? samBlocked : `${label} (${keyName})`}>
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        {theme.layoutTools === "top" && tools}
         {seedStatus?.state === "error" && (
           <button onClick={() => void retrySam()} title={seedStatus.error ?? ""}>
-            Retry SAM
+            <Icon name="retry" /> Retry SAM
           </button>
         )}
         <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame (C; Shift+C: only the active tag)">
-          Copy ⇢
+          <Icon name="copy-forward" /> Copy
         </button>
         <span className="divider" />
-        <button className="icon" disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
-          ↶
+        <button disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
+          <Icon name="undo" /> Undo
         </button>
-        <button className="icon" disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
-          ↷
+        <button disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
+          <Icon name="redo" /> Redo
         </button>
         <span className="spacer" />
         <span className="annotator" title="Initials recorded with your regions">
@@ -901,17 +908,18 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         </span>
         {token && (
           <button onClick={() => setShowToken(true)} title="Security token needed to open this project in VoTT">
-            VoTT token
+            <Icon name="token" /> VoTT token
           </button>
         )}
         <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (H)">
-          {showRegions ? "Hide labels" : "Show labels"}
+          <Icon name={showRegions ? "hide" : "show"} /> {showRegions ? "Hide labels" : "Show labels"}
         </button>
         <button className="primary" disabled={exporting} onClick={exportClick} title="VoTT JSON export, only labelled frames">
-          {exporting ? "Exporting…" : "Export"}
+          <Icon name="export" /> {exporting ? "Exporting…" : "Export"}
         </button>
       </header>
 
+      {theme.layoutTools === "left" && tools}
       <ClipList project={project} selected={videoId} onSelect={(id) => (setVideoId(id), setIndex(0))} onRelink={relink} />
 
       <main className="stage">
@@ -919,7 +927,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           <div className="conflict">
             This project was changed by another program (VoTT?) after ProLabeller opened it. Nothing was overwritten.
             <button className="primary" onClick={reload}>
-              Reload project
+              <Icon name="reload" /> Reload project
             </button>
           </div>
         )}
@@ -928,10 +936,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             {bannerLabel(current, regions.length > 0)}
           </span>
           <span>
-            Frame {total ? index + 1 : 0} / {total}
+            Frame <span className="num">{total ? index + 1 : 0} / {total}</span>
           </span>
-          <span>t = {t} s</span>
-          <span>{regions.length} regions</span>
+          <span>t = <span className="num">{t}</span> s</span>
+          <span><span className="num">{regions.length}</span> regions</span>
           <span className="spacer" />
           {overlay && <span className="saving">saving…</span>}
           {activeTag ? (
@@ -989,7 +997,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         {!video?.exists ? (
           <div className="placeholder">
             Video not found on this computer.
-            <button onClick={() => relink(videoId)}>Locate video…</button>
+            <button onClick={() => relink(videoId)}><Icon name="locate" /> Locate video…</button>
           </div>
         ) : (
           <FrameCanvas
@@ -1014,7 +1022,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             suspicious={review?.state === "todo" && !!review.suspicious}
           />
         )}
-        {review?.state === "todo" && review.suspicious && <div className="sus-flag">⚠ Suspicious: {review.suspicious}</div>}
+        {review?.state === "todo" && review.suspicious && <div className="sus-flag"><Icon name="warning" /> Suspicious: {review.suspicious}</div>}
         {hint && <div className="hint-bubble">{hint}</div>}
         {error && <div className="error floating">{error}</div>}
         <Timeline total={total} index={index} tagged={taggedIndexes} onSeek={go}

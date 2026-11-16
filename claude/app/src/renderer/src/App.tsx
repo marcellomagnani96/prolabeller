@@ -60,6 +60,7 @@ export function App() {
 
   return (
     <>
+      {!project && <div className="drag-strip" />}
       {project ? (
         <Editor project={project} setProject={setProject} master={master} annotator={annotator} onClose={() => setProject(null)} />
       ) : page === "labels" ? (

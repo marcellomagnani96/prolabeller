@@ -115,3 +115,11 @@ opens the review on the first suspicious frame.
 
 Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
 videos) live in Electron's userData folder, never in project folders.
+
+### Style lab (M4, temporary)
+In development builds (`npx electron-vite dev`) a **Style lab** button (bottom right) opens a panel to try fonts,
+colours, icons, shapes and layouts live. The look lives in `app/src/renderer/src/theme/theme.ts`.
+Icons are chosen by meaning in `theme/icon-names.json`; after editing it, rebuild the bundled subset:
+```bash
+cd app && node scripts/icons.mjs              # or: node scripts/icons.mjs --find <word> to look up icon names
+```

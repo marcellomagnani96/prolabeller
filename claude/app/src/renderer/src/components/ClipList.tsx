@@ -1,4 +1,5 @@
 import { STATE_TAGGED, type ProjectSummary } from "../../../shared/types";
+import { Icon } from "../theme/Icon";
 
 interface Props {
   project: ProjectSummary;
@@ -37,7 +38,7 @@ export function ClipList({ project, selected, onSelect, onRelink }: Props) {
                   onRelink(v.id);
                 }}
               >
-                Locate video…
+                <Icon name="locate" /> Locate video…
               </button>
             )}
           </div>

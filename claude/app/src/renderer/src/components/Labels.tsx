@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Master, MasterReport } from "../../../shared/types";
 import { call } from "../engine";
+import { Icon } from "../theme/Icon";
 
 /** The "Labels" section: import the master once, browse it by approach. */
 export function Labels({ master, onMaster, onBack }: { master: Master | null; onMaster: (m: Master) => void; onBack: () => void }) {
@@ -24,7 +25,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
   const tags = master && approach ? master.approaches[approach] : [];
   return (
     <div className="home labels-page">
-      <button onClick={onBack}>◂ Home</button>
+      <button onClick={onBack}><Icon name="home" /> Home</button>
       <h1>Labels</h1>
       {master ? (
         <p className="subtitle">
@@ -34,7 +35,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
         <p className="subtitle">No label master yet. Import the Excel file with all the labels of every approach.</p>
       )}
       <button className="primary" onClick={importMaster}>
-        {master ? "Import a new version…" : "Import label master…"}
+        <Icon name="import" /> {master ? "Import a new version…" : "Import label master…"}
       </button>
       {error && <div className="error">{error}</div>}
       {master && (
@@ -111,9 +112,9 @@ export function ApproachDialog({
           ))}
         </select>
         <div className="modal-buttons">
-          <button onClick={onSkip}>Not now</button>
+          <button onClick={onSkip}><Icon name="skip" /> Not now</button>
           <button className="primary" onClick={() => onChoose(approach)}>
-            Use {approach}
+            <Icon name="accept" /> Use {approach}
           </button>
         </div>
       </div>
@@ -158,9 +159,9 @@ export function MasterUpdateDialog({
         </ul>
         <p className="hint">Tags are never renamed or removed, and existing regions are not touched.</p>
         <div className="modal-buttons">
-          <button onClick={onSkip}>Not now</button>
+          <button onClick={onSkip}><Icon name="skip" /> Not now</button>
           <button className="primary" onClick={onUpdate}>
-            Update this project
+            <Icon name="reload" /> Update this project
           </button>
         </div>
       </div>
@@ -190,7 +191,7 @@ export function Onboarding({ onDone }: { onDone: (initials: string) => void }) {
         </label>
         <div className="modal-buttons">
           <button className="primary" disabled={!ok} onClick={() => onDone(initials.trim().toUpperCase())}>
-            Start
+            <Icon name="start" /> Start
           </button>
         </div>
       </div>

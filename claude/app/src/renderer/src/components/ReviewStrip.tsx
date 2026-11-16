@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { counts, matches, type Cell, type Filter } from "../propagation";
+import { Icon, type IconName } from "../theme/Icon";
 
 interface Props {
   cells: Cell[];
@@ -15,7 +16,7 @@ interface Props {
   canPromote: boolean;
 }
 
-const FILTERS: [Filter, string][] = [["all", "All"], ["todo", "To review"], ["sus", "Suspicious only"]];
+const FILTERS: [Filter, string, IconName][] = [["all", "All", "video"], ["todo", "To review", "show"], ["sus", "Suspicious only", "warning"]];
 
 /** Layout version 1: one square per propagated frame, under the timeline. Click or drag to move. */
 export function ReviewStrip(p: Props) {
@@ -36,13 +37,13 @@ export function ReviewStrip(p: Props) {
       <div className="review-head">
         <b>Review</b>
         <span className="muted">
-          {c.todo + c.sus} to review · {c.sus} suspicious · {c.acc} accepted · {c.cor} corrected · {c.rej} rejected
+          <span className="num">{c.todo + c.sus}</span> to review · <span className="num">{c.sus}</span> suspicious · <span className="num">{c.acc}</span> accepted · <span className="num">{c.cor}</span> corrected · <span className="num">{c.rej}</span> rejected
         </span>
         <span className="spacer" />
         <div className="filters">
-          {FILTERS.map(([k, label]) => (
+          {FILTERS.map(([k, label, icon]) => (
             <button key={k} className={p.filter === k ? "selected" : ""} onClick={() => p.onFilter(k)}>
-              {label}
+              <Icon name={icon} /> {label}
             </button>
           ))}
         </div>
@@ -76,9 +77,9 @@ export function ReviewStrip(p: Props) {
           <i className="cor" /> corrected <i className="rej" /> rejected <i className="key" /> your frame
         </span>
         <span className="spacer" />
-        <button className="ok" disabled={!p.canAccept} onClick={p.onAccept}>✓ Accept <kbd>Enter</kbd></button>
-        <button className="bad" disabled={!p.canReject} onClick={p.onReject}>✕ Reject <kbd>Del</kbd></button>
-        <button disabled={!p.canPromote} onClick={p.onPromote}>★ Promote &amp; re-propagate</button>
+        <button className="ok" disabled={!p.canAccept} onClick={p.onAccept}><Icon name="accept" /> Accept <kbd>Enter</kbd></button>
+        <button className="bad" disabled={!p.canReject} onClick={p.onReject}><Icon name="reject" /> Reject <kbd>Del</kbd></button>
+        <button disabled={!p.canPromote} onClick={p.onPromote}><Icon name="promote" /> Promote &amp; re-propagate</button>
       </div>
     </div>
   );

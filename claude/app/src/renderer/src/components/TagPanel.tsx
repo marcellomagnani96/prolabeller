@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { STATE_TAGGED, type FrameInfo, type MasterTag, type Region, type Tag } from "../../../shared/types";
+import { Icon } from "../theme/Icon";
 
 interface Props {
   tags: Tag[]; // project tags (what VoTT stores)
@@ -127,7 +128,7 @@ export const TagPanel = forwardRef<HTMLInputElement, Props>(function TagPanel(
       )}
       {adding === null ? (
         <button className="add-tag" onClick={() => setAdding("")}>
-          + Add tag
+          <Icon name="add" /> Add tag
         </button>
       ) : (
         <input

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AppSettings, Master, ProjectSummary, SecurityToken } from "../../../shared/types";
 import { call } from "../engine";
+import { Icon } from "../theme/Icon";
 
 interface Props {
   master: Master | null;
@@ -45,15 +46,15 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
       </p>
       <div className="home-actions">
         <button className="big" disabled={busy} onClick={() => setCreating(true)}>
-          New project
+          <span className="big-title"><Icon name="new-project" /> New project</span>
           <span>from a folder of videos</span>
         </button>
         <button className="big" disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))}>
-          Open project
+          <span className="big-title"><Icon name="open-project" /> Open project</span>
           <span>select its .vott file</span>
         </button>
         <button className="big" onClick={onLabels}>
-          Labels
+          <span className="big-title"><Icon name="labels" /> Labels</span>
           <span>{master ? `${master.name} · ${Object.keys(master.approaches).join(", ")}` : "import the label master"}</span>
         </button>
       </div>
@@ -63,7 +64,7 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
           <h2>Recent projects</h2>
           {recent.map((p) => (
             <button key={p.folder} className="recent-item" disabled={busy} onClick={() => open(p.folder)} title={p.folder}>
-              <strong>{p.name}</strong>
+              <strong><Icon name="folder" /> {p.name}</strong>
               <span>{p.folder}</span>
             </button>
           ))}
@@ -121,7 +122,7 @@ function NewProjectDialog({
           <div className="path-pick">
             <span>{source ?? "—"}</span>
             <button onClick={async () => setSource((await window.dialogs.openFolder("Folder with the videos")) ?? source)}>
-              Choose…
+              <Icon name="folder" /> Choose…
             </button>
           </div>
         </label>
@@ -130,7 +131,7 @@ function NewProjectDialog({
           <div className="path-pick">
             <span>{target ?? "—"}</span>
             <button onClick={async () => setTarget((await window.dialogs.openFolder("Where to save the project")) ?? target)}>
-              Choose…
+              <Icon name="folder" /> Choose…
             </button>
           </div>
         </label>
@@ -151,9 +152,9 @@ function NewProjectDialog({
         <p className="hint">All videos in the source folder become clips of the project. Frame extraction rate: 15 fps.</p>
         {error && <div className="error">{error}</div>}
         <div className="modal-buttons">
-          <button onClick={onCancel}>Cancel</button>
+          <button onClick={onCancel}><Icon name="cancel" /> Cancel</button>
           <button className="primary" disabled={busy || !name.trim() || !source || !target} onClick={create}>
-            Create
+            <Icon name="add" /> Create
           </button>
         </div>
       </div>

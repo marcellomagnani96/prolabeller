@@ -1,0 +1,20 @@
+// Every OFL font of the Style lab catalogue, bundled (no internet). After the choice only the chosen ones stay.
+import "@fontsource-variable/inter";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/source-sans-3";
+import "@fontsource-variable/public-sans";
+import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/instrument-sans";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/sora";
+import "@fontsource-variable/outfit";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/lexend";
+import "@fontsource-variable/work-sans";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/600.css";
