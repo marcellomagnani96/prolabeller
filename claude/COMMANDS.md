@@ -102,8 +102,8 @@ bundle ffmpeg; ProLabeller decodes video with PyAV only and never uses `cv2.Vide
 backward (N is the field in the bar above the video: type it, then Enter or click away to keep it; Esc restores the
 last value; 1–100, remembered per computer). `[` and `]` mark the start and the end of an interval between two of
 your labelled frames, then "Propagate interval" fills the frames between them (Esc clears the marks). A structures
-popup asks which labels to propagate. On a propagated frame, `Enter` accepts it and `Del` / `Backspace` rejects it
-(with a region selected, `Del` deletes that region instead and the frame becomes "corrected"); the review strip
+popup asks which labels to propagate. On a propagated frame, `Enter` accepts it and `Del` / `Backspace` rejects it, with any tool
+(with Select and a region selected, `Del` deletes that region instead and the frame becomes "corrected"); the review strip
 under the timeline filters suspicious / to review frames, and "Promote & re-propagate" makes the propagated frame you
 are on a starting point and propagates again around it. `⌘Z` undoes a review step; for a whole propagation it first asks "Sei sicuro di voler annullare la
 propagazione?" and removes only the frames not yet reviewed; `⇧⌘Z` redoes review steps. **The Polygon tool is now on

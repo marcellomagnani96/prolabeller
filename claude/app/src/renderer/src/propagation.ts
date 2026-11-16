@@ -78,16 +78,20 @@ export function bannerLabel(f: FrameInfo | null, hasRegions: boolean): string {
 
 export type ReviewKeyAction = "accept" | "reject" | "delete-region" | "none";
 
-/** Enter / Delete / Backspace while reviewing (Select tool). Other tools keep their M1/M2 meaning. */
+/**
+ * Enter / Delete / Backspace while reviewing, with any tool (the user often arrives with the tool used to label).
+ * A pending SAM/Grow outline keeps them (commit, take back an input); a polygon being drawn captures them in the
+ * canvas before the editor sees them. A region is deleted only with Select, as in M1/M2.
+ */
 export function reviewKey(
   key: string,
   ctx: { tool: string; seedPending: boolean; selectedId: string | null; review: Review | null | undefined },
 ): ReviewKeyAction {
-  if (ctx.tool !== "select" || ctx.seedPending) return "none";
+  if (ctx.seedPending) return "none";
   const open = ctx.review?.state === "todo"; // still to review (or suspicious)
   if (key === "Enter") return open ? "accept" : "none";
   if (key === "Delete" || key === "Backspace") {
-    if (ctx.selectedId) return "delete-region";
+    if (ctx.tool === "select" && ctx.selectedId) return "delete-region";
     return open ? "reject" : "none";
   }
   return "none";
