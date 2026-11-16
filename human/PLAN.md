@@ -73,7 +73,7 @@ Non è (per ora) un prodotto distribuito ai centri esterni.
   griglia 15 fps, navigazione/timeline, visualizzazione label esistenti, import/export VoTT.
 - **M1** Manuale agevolato + Labels + autosave + log aggregato.
 - **M2** Strumento seme (SAM + region growing). ✅ Completato il 2026-11-11 (design: `../claude/docs/superpowers/specs/2026-11-11-m2-seed-tool-design.md`).
-- **M3** Propagazione + revisione. Design deciso il 2026-11-15: `../claude/docs/superpowers/specs/2026-11-15-m3-propagation-design.md`.
+- **M3** Propagazione + revisione. ✅ Completato il 2026-11-16 (design: `../claude/docs/superpowers/specs/2026-11-15-m3-propagation-design.md`).
 - **M4** Packaging (installer macOS e Windows CUDA/CPU).
 - **v2** Confronto inter-annotatore (Dice/IoU), pre-label con YOLO AENEAS, calcolo remoto, log verbose,
   SAM 2.1 riallenato sulle etichette AENEAS (idea del 2026-11-15). SAM 3.x da riconsiderare in M4.
