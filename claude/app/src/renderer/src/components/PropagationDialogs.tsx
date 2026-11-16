@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Tag } from "../../../shared/types";
+import { progressLabel } from "../propagation";
 
 /** Focus the dialog once when it opens (not on every render), and keep it there when the backdrop is clicked. */
 function useDialogFocus() {
@@ -62,7 +63,7 @@ export function ProgressDialog({ done, total, onCancel }: { done: number; total:
     <div className="modal-backdrop" onMouseDown={onBackdropMouseDown} onKeyDown={(e) => (e.key === "Escape" && onCancel(), e.stopPropagation())}>
       <div className="modal small" tabIndex={-1} ref={ref}>
         <h2>Propagating…</h2>
-        <p className="hint">Frame {done} of {total}</p>
+        <p className="hint">{progressLabel(done, total)}</p>
         <div className="progress"><i style={{ width: `${pct}%` }} /></div>
         <p className="hint">If you cancel, every frame stays as it was.</p>
         <div className="modal-buttons">

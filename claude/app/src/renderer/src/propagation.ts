@@ -126,3 +126,8 @@ export function exportButtons(remembered: boolean): { confirm: string; cancel: s
   const all = "Save all", reviewed = "Save reviewed only";
   return remembered ? { confirm: all, cancel: reviewed, confirmIncludes: true } : { confirm: reviewed, cancel: all, confirmIncludes: false };
 }
+
+/** The progress line: before the engine knows the frame count it is loading SAM (first time) and reading frames. */
+export function progressLabel(done: number, total: number): string {
+  return total === 0 ? "Preparing… (the first time, SAM takes a few seconds to load)" : `Frame ${done} of ${total}`;
+}

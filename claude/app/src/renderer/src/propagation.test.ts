@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FrameInfo, Review } from "../../shared/types";
 import {
-  bannerLabel, cellKind, clampN, counts, dialogBlocked, exportButtons, isAnchor, matches, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
+  bannerLabel, cellKind, progressLabel, clampN, counts, dialogBlocked, exportButtons, isAnchor, matches, nextToReview, parseN, reviewKey, setIntervalEnd, stripCells,
 } from "./propagation";
 
 const square = { id: "r", type: "POLYGON" as const, tags: ["FD"], boundingBox: { height: 1, width: 1, left: 0, top: 0 },
@@ -127,5 +127,13 @@ describe("export dialog", () => {
   it("Enter repeats the choice remembered for the project; Escape is always the safe one", () => {
     expect(exportButtons(true)).toEqual({ confirm: "Save all", cancel: "Save reviewed only", confirmIncludes: true });
     expect(exportButtons(false)).toEqual({ confirm: "Save reviewed only", cancel: "Save all", confirmIncludes: false });
+  });
+});
+
+describe("progress label", () => {
+  it("says it is preparing until the engine knows how many frames there are", () => {
+    expect(progressLabel(0, 0)).toMatch(/^Preparing/);
+    expect(progressLabel(0, 20)).toBe("Frame 0 of 20");
+    expect(progressLabel(7, 20)).toBe("Frame 7 of 20");
   });
 });
