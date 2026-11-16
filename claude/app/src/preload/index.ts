@@ -22,6 +22,7 @@ const settings: SettingsApi = {
   setMaster: (master) => ipcRenderer.invoke("settings:setMaster", master),
   setKeymap: (scope, keymap) => ipcRenderer.invoke("settings:setKeymap", scope, keymap),
   setSamSize: (size) => ipcRenderer.invoke("settings:setSamSize", size),
+  setPropagateN: (n) => ipcRenderer.invoke("settings:setPropagateN", n),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);

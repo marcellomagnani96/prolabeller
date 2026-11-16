@@ -3,7 +3,7 @@ import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
-import { loadSettings, rememberProject, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setSamSize } from "./settings";
+import { loadSettings, rememberProject, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
 import { runSmoke } from "./smoke";
 
 let engine: EngineClient;
@@ -76,6 +76,7 @@ function registerIpc(): void {
   ipcMain.handle("settings:setMaster", (_e, master: Master) => setMaster(master));
   ipcMain.handle("settings:setKeymap", (_e, scope: string, keymap: Record<string, string>) => setKeymap(scope, keymap));
   ipcMain.handle("settings:setSamSize", (_e, size: string) => setSamSize(size));
+  ipcMain.handle("settings:setPropagateN", (_e, n: number) => setPropagateN(n));
   ipcMain.handle("settings:rememberRelink", (_e, folder: string, videoId: string, path: string) =>
     rememberRelink(folder, videoId, path),
   );

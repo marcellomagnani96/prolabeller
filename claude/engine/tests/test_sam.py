@@ -114,3 +114,58 @@ def test_failed_prepare_forgets_the_previous_frame():
     seeder._predictor.fail = False
     seeder.prepare("old", img)  # must encode again, not trust the stale key
     assert len(seeder._predictor.encoded) == 2 and seeder._key == "old"
+
+
+def _moving_disc(n=8, step=6):
+    frames, truth = [], []
+    for k in range(n):
+        img = np.zeros((256, 256, 3), np.uint8)
+        cv2.circle(img, (80 + step * k, 128), 40, (255, 255, 255), -1)
+        frames.append(img)
+        truth.append(img[..., 0] > 0)
+    return frames, truth
+
+
+def _iou(a, b):
+    return np.logical_and(a, b).sum() / np.logical_or(a, b).sum()
+
+
+@needs_weights
+def test_track_follows_a_moving_disc_forward_and_backward(seeder):
+    frames, truth = _moving_disc()
+    fwd = dict(seeder.track(frames, 0, {"D": truth[0]}, reverse=False))
+    assert sorted(fwd) == list(range(1, 8))
+    mask, conf = fwd[7]["D"]
+    assert _iou(mask, truth[7]) > 0.8 and 0.0 <= conf <= 1.0
+    bwd = dict(seeder.track(frames, 7, {"D": truth[7]}, reverse=True))
+    assert sorted(bwd) == list(range(0, 7))
+    assert _iou(bwd[0]["D"][0], truth[0]) > 0.8
+
+
+@needs_weights
+def test_seed_click_still_works_after_tracking(seeder):
+    frames, truth = _moving_disc()
+    list(seeder.track(frames, 0, {"D": truth[0]}, reverse=False))
+    img, disk = _disk_scene()
+    seeder.prepare("after-track", img)
+    assert _iou(seeder.predict([[128, 128]], [1], None), disk) > 0.9
+
+
+def test_fast_attention_matches_torch_and_is_undone():
+    # On Apple GPUs tracking swaps torch's fused attention for the plain formula (2x faster there); same maths,
+    # applied only on MPS and only while tracking.
+    import sam2.modeling.sam.transformer as tr
+    import torch
+    import torch.nn.functional as F
+
+    from prolabeller.seed.sam import _fast_attention
+
+    q, k, v = torch.randn(1, 1, 16, 8), torch.randn(1, 1, 40, 8), torch.randn(1, 1, 40, 8)
+    with _fast_attention("mps"):
+        assert tr.F is not F
+        out = tr.F.scaled_dot_product_attention(q, k, v)
+        assert tr.F.relu is F.relu  # everything else still comes from torch.nn.functional
+    assert tr.F is F
+    assert torch.allclose(out, F.scaled_dot_product_attention(q, k, v), atol=1e-5)
+    with _fast_attention("cpu"):
+        assert tr.F is F  # other devices keep the fused kernel

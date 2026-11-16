@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FrameInfo, ProjectSummary } from "../../shared/types";
 import { ActivityMeter } from "./activity";
 import { area, nearestVertex, pointInPolygon, regionAt, simplify, simplifyClosed } from "./geometry";
-import { History } from "./history";
+import { History, reviewBeforeEdit, reviewReplay } from "./history";
 import { copyRegions, lastLabelledBefore, makeRegion, newRegionId, withFrame, withPoints } from "./regions";
 
 const SQ = [
@@ -129,5 +129,43 @@ describe("activity", () => {
     m.addVertices(7);
     expect(m.take()).toEqual({ active_ms: 6_000, vertices: 7 });
     expect(m.take()).toEqual({ active_ms: 0, vertices: 0 });
+  });
+});
+
+describe("history with propagations", () => {
+  it("undoing a propagation offers no redo", () => {
+    const h = new History();
+    h.push({ kind: "propagation", videoId: "v", runId: "r1", frames: 5, label: "Propagate 5 frames" });
+    expect(h.undo()?.kind).toBe("propagation");
+    expect(h.nextRedo).toBeNull();
+  });
+
+  it("undoing a propagation also clears what was undone before it", () => {
+    const h = new History();
+    h.push({ videoId: "v", t: 0, before: [], after: [], label: "A" });
+    h.push({ kind: "propagation", videoId: "v", runId: "r1", frames: 5, label: "P" });
+    h.push({ kind: "review", videoId: "v", t: 1, beforeState: "todo", beforeRegions: [], afterState: "accepted", label: "B" });
+    expect(h.undo()?.label).toBe("B");
+    expect(h.undo()?.kind).toBe("propagation");
+    expect(h.nextRedo).toBeNull();
+  });
+});
+
+describe("history of hand edits on propagated frames", () => {
+  const r = (id: string) => makeRegion("FD", SQ, id);
+
+  it("remembers the review state the edit started from", () => {
+    expect(reviewBeforeEdit(null, false)).toBeUndefined(); // never propagated
+    expect(reviewBeforeEdit({ state: "todo" }, false)).toBe("todo");
+    expect(reviewBeforeEdit({ state: "accepted" }, false)).toBe("accepted");
+    // an earlier edit of this frame is still being saved: the engine is about to mark it corrected
+    expect(reviewBeforeEdit({ state: "todo" }, true)).toBe("corrected");
+  });
+
+  it("undo writes the regions back with the state they had; redo marks the frame corrected again", () => {
+    const c = { videoId: "v", t: 0.2, before: [r("m")], after: [r("u")], label: "Draw FD", beforeReview: "todo" as const };
+    expect(reviewReplay(c, "before")).toEqual({ state: "todo", regions: [r("m")] });
+    expect(reviewReplay(c, "after")).toEqual({ state: "corrected", regions: [r("u")] });
+    expect(reviewReplay({ ...c, beforeReview: undefined }, "before")).toBeNull(); // a plain save
   });
 });

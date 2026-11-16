@@ -1,4 +1,5 @@
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -183,3 +184,104 @@ def test_load_error_is_reported(tmp_path):
         service.prepare("v@1", IMG).result(5)
     assert service.status()["state"] == "error" and "not found" in service.status()["error"]
     service.shutdown()
+
+
+def test_a_dropped_model_is_released(made):
+    service, seeders = made
+    released = []
+    service.prepare("k", IMG).result(5)
+    seeders[0].release = lambda: released.append(True)
+    service.configure("base_plus")
+    service.prepare("k2", IMG).result(5)
+    assert released == [True]
+
+
+def test_propagate_runs_work_with_the_model_and_reports_progress(made):
+    service, seeders = made
+    seen = {}
+
+    def work(seeder, progress, should_stop):
+        progress(3, 10)
+        seen["progress"] = service.propagation_progress()
+        return {"size": seeder.size, "stop": should_stop()}
+
+    assert service.propagate(work).result(5) == {"size": "large", "stop": False}
+    assert seen["progress"] == {"done": 3, "total": 10, "running": True}
+    assert service.propagation_progress()["running"] is False
+
+
+def test_cancel_is_seen_by_the_work(made):
+    service, _ = made
+    started, release = threading.Event(), threading.Event()
+
+    def work(seeder, progress, should_stop):
+        started.set()
+        release.wait(5)
+        return {"stop": should_stop()}
+
+    f = service.propagate(work)
+    started.wait(5)
+    service.cancel_propagation()
+    release.set()
+    assert f.result(5) == {"stop": True}
+
+
+def test_retry_clears_a_load_error(tmp_path):
+    (tmp_path / "sam2.1_hiera_large.pt").write_bytes(b"x")
+
+    def broken(size):
+        raise SeedError("bad weights")
+
+    service = SeedService(tmp_path, broken)
+    with pytest.raises(SeedError):
+        service.prepare("k", IMG).result(5)
+    assert service.status()["state"] == "error"
+    assert service.retry()["state"] == "idle" and service.status()["error"] is None
+    service.shutdown()
+
+
+def test_a_second_propagation_is_refused_while_one_runs(made):
+    service, _ = made
+    started, release = threading.Event(), threading.Event()
+
+    def first(seeder, progress, should_stop):
+        progress(2, 5)
+        started.set()
+        release.wait(5)
+        return {"stop": should_stop()}
+
+    f = service.propagate(first)
+    try:
+        assert started.wait(5)
+        service.cancel_propagation()
+        with pytest.raises(SeedError, match="already running"):
+            service.propagate(lambda seeder, progress, should_stop: {"second": True})
+        # the first job's progress and cancel state are untouched by the refused call
+        assert service.propagation_progress() == {"done": 2, "total": 5, "running": True}
+    finally:
+        release.set()
+    assert f.result(5) == {"stop": True}
+    assert service.propagation_progress()["running"] is False
+    assert service.propagate(lambda seeder, progress, should_stop: {"again": True}).result(5) == {"again": True}
+
+
+def test_shutdown_stops_a_running_propagation(made):
+    service, _ = made
+    started = threading.Event()
+
+    def work(seeder, progress, should_stop):
+        started.set()
+        for _ in range(500):  # 5 s of "SAM" unless stopped
+            if should_stop():
+                return {"stop": True}
+            threading.Event().wait(0.01)
+        return {"stop": False}
+
+    f = service.propagate(work)
+    assert started.wait(5)
+    closer = threading.Thread(target=service.shutdown)
+    t0 = time.perf_counter()
+    closer.start()
+    closer.join(5)
+    assert not closer.is_alive() and time.perf_counter() - t0 < 2
+    assert f.result(1) == {"stop": True}

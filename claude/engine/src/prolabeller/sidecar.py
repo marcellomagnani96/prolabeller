@@ -14,6 +14,7 @@ from .jsonio import read_json, write_json
 
 SIDECAR_FORMAT = "prolabeller-sidecar/1"
 SIDECAR_SUFFIX = ".prolabeller.json"
+REVIEW_STATES = ("todo", "accepted", "corrected", "rejected")
 
 
 def _now() -> str:
@@ -34,7 +35,7 @@ class Sidecar:
         path = Path(folder) / f"{project_name}{SIDECAR_SUFFIX}"
         data = read_json(path) if path.exists() else {}
         base = {"format": SIDECAR_FORMAT, "approach": None, "master": None, "annotators": [],
-                "regions": {}, "frames": {}}
+                "regions": {}, "frames": {}, "propagation": {}, "runs": {}, "export_unreviewed": True}
         return cls(path, {**base, **data})
 
     def save(self) -> None:
@@ -89,6 +90,8 @@ class Sidecar:
                 }
                 if info.get("seed"):
                     entry["seed"] = info["seed"]
+                if info.get("propagation"):
+                    entry["propagation"] = info["propagation"]
             entry.pop("deleted", None)  # restored (undo of a delete)
             entry.pop("deleted_by", None)
             if r["id"] in old_by_id and _shape(old_by_id[r["id"]]) != _shape(r):
@@ -107,3 +110,32 @@ class Sidecar:
             for key in ("active_ms", "vertices"):
                 per[key] += int((stats or {}).get(key, 0))
             per["saves"] += 1
+
+    # --- propagation review (M3) ---------------------------------------------
+    def review(self, frame_id: str) -> dict | None:
+        return self.data["propagation"].get(frame_id)
+
+    def set_review(self, frame_id: str, info: dict | None) -> None:
+        if info is None:
+            self.data["propagation"].pop(frame_id, None)
+        else:
+            self.data["propagation"][frame_id] = info
+
+    def set_review_state(self, frame_id: str, state: str, annotator: str, ms: int = 0) -> None:
+        if state not in REVIEW_STATES:
+            raise ValueError(f"unknown review state {state!r}")
+        info = self.data["propagation"][frame_id]
+        info["state"] = state
+        if state == "todo":  # back to "to review" (undo of an accept): nobody has reviewed it
+            info.pop("reviewed_by", None)
+            info.pop("reviewed", None)
+        else:
+            info["reviewed_by"] = annotator
+            info["reviewed"] = _now()
+        info["review_ms"] = info.get("review_ms", 0) + int(ms)
+
+    def add_run(self, run_id: str, info: dict) -> None:
+        self.data["runs"][run_id] = {**info, "created": _now()}
+
+    def unreviewed(self) -> set[str]:
+        return {fid for fid, info in self.data["propagation"].items() if info["state"] == "todo"}

@@ -51,3 +51,15 @@ def mask_to_polygons(mask: np.ndarray, detail: int = 30, out_size: tuple[int, in
             for x, y in pts
         ])
     return polygons
+
+
+def polygons_to_mask(polygons: list[list[dict]], shape: tuple[int, int], scale: tuple[float, float]) -> np.ndarray:
+    """VoTT polygons (video pixels) → bool mask in frame pixels: the inverse of ``mask_to_polygons``
+    (vertices sit on pixel centres, hence the -0.5)."""
+    h, w = shape
+    sx, sy = scale
+    m = np.zeros((h, w), np.uint8)
+    for pts in polygons:
+        arr = np.array([[p["x"] * sx - 0.5, p["y"] * sy - 0.5] for p in pts])
+        cv2.fillPoly(m, [np.round(arr).astype(np.int32)], 1)
+    return m.astype(bool)

@@ -34,7 +34,7 @@ class ExportResult:
     previous: Path | None  # where the export that was there before has been moved
 
 
-def tagged_metadata(project: VottProject) -> list[dict]:
+def tagged_metadata(project: VottProject, exclude: frozenset[str] | set[str] = frozenset()) -> list[dict]:
     """Metadata of every tagged frame as VoTT's export lists it.
 
     Order is the *reverse* of the ``.vott`` assets map: VoTT's ``mapAsync``
@@ -43,6 +43,8 @@ def tagged_metadata(project: VottProject) -> list[dict]:
     result = []
     for asset in project.data["assets"].values():
         if asset["type"] == ASSET_TYPE_VIDEO or asset["state"] != STATE_TAGGED:
+            continue
+        if asset["id"] in exclude:  # e.g. propagated frames not reviewed, with "save reviewed only"
             continue
         meta = project.metadata.get(asset["id"])
         if meta is None:  # VoTT: metadata file missing -> empty regions
@@ -88,9 +90,10 @@ def export_vott_json(
     include_images: bool = True,
     video_paths: dict[str, Path] | None = None,
     reader_factory: Callable[[Path], FrameReader] = FrameReader,
+    exclude: frozenset[str] | set[str] = frozenset(),
 ) -> ExportResult:
     """Export the project; ``video_paths`` overrides where a video (by asset id) is on disk."""
-    assets = tagged_metadata(project)
+    assets = tagged_metadata(project, exclude)
     videos = _video_files(assets, video_paths or {}) if include_images else {}
     previous = backup_previous_export(project.folder)
     out_dir = project.folder / EXPORT_DIR

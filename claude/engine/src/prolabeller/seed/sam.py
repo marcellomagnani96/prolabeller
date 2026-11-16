@@ -1,5 +1,6 @@
-"""SAM 2.1 (Meta) for single frames. The only module that imports PyTorch, and only when a
-SamSeeder is created, so the engine starts fast and works without SAM installed.
+"""SAM 2.1 (Meta) for single frames (seed tool) and for following structures across frames (propagation).
+The only module that imports PyTorch, and only when a SamSeeder is created, so the engine starts fast
+and works without SAM installed.
 
 Weights are never downloaded by ProLabeller: they ship with the installer (M4) or, in development,
 sit in ~/.cache/prolabeller/models (PROLABELLER_MODELS_DIR overrides).
@@ -21,6 +22,9 @@ _AUTO_ORDER = {  # most accurate first where there is acceleration, best comprom
     "accelerated": ["large", "base_plus", "small", "tiny"],
     "cpu": ["base_plus", "small", "tiny", "large"],
 }
+IMG_MEAN = (0.485, 0.456, 0.406)  # sam2.utils.misc.load_video_frames defaults
+IMG_STD = (0.229, 0.224, 0.225)
+OFFLOAD_AFTER = 60  # longer stretches keep their frames in normal memory, not on the GPU
 
 
 class SeedError(Exception):
@@ -60,20 +64,82 @@ def resolve_size(size: str, device: str, available: list[str]) -> str:
     return size
 
 
+def _frames_tensor(frames: list[np.ndarray], size: int):
+    """The tensor sam2 builds from a JPEG folder, built from frames already in memory (decoded by PyAV)."""
+    import torch
+    from PIL import Image
+
+    mean = torch.tensor(IMG_MEAN)[:, None, None]
+    std = torch.tensor(IMG_STD)[:, None, None]
+    out = torch.zeros(len(frames), 3, size, size)
+    for n, rgb in enumerate(frames):
+        img = np.asarray(Image.fromarray(rgb).resize((size, size))) / 255.0
+        out[n] = (torch.from_numpy(img).permute(2, 0, 1) - mean) / std
+    return out
+
+
+@contextlib.contextmanager
+def _frames_from_memory(images, height: int, width: int):
+    """sam2's init_state only reads frames from disk: hand it ours instead (no JPEGs of patient video on disk)."""
+    import sam2.sam2_video_predictor as svp
+
+    original = svp.load_video_frames
+
+    def load(**kw):
+        return (images if kw["offload_video_to_cpu"] else images.to(kw["compute_device"])), height, width
+
+    svp.load_video_frames = load
+    try:
+        yield
+    finally:
+        svp.load_video_frames = original
+
+
+@contextlib.contextmanager
+def _fast_attention(device: str):
+    """On Apple GPUs torch's fused attention is ~2x slower than the plain formula for SAM's memory attention
+    (one head of 256, 4096 queries x ~29k memory tokens): the same maths, tracking 5 structures 40-45 % faster (M3 speed
+    investigation). Only while tracking, only on MPS: other devices keep their fused kernels."""
+    if not device.startswith("mps"):
+        yield
+        return
+    import sam2.modeling.sam.transformer as tr
+    import torch
+    import torch.nn.functional as F
+
+    class Functional:  # torch.nn.functional, except for the one function replaced
+        @staticmethod
+        def scaled_dot_product_attention(q, k, v, dropout_p=0.0):  # dropout is off in inference
+            return torch.softmax((q @ k.transpose(-1, -2)) * q.shape[-1] ** -0.5, dim=-1) @ v
+
+        def __getattr__(self, name):
+            return getattr(F, name)
+
+    original = tr.F
+    tr.F = Functional()
+    try:
+        yield
+    finally:
+        tr.F = original
+
+
 class SamSeeder:
     def __init__(self, size: str, directory: Path, device: str | None = None):
         if not available_sizes(directory):  # fail fast, without importing PyTorch
             raise SeedError(f"SAM model not found (expected weights in {directory}).")
         os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # ops not on MPS run on CPU instead of failing
         import torch
-        from sam2.build_sam import build_sam2
+        from sam2.build_sam import build_sam2_video_predictor
         from sam2.sam2_image_predictor import SAM2ImagePredictor
 
         self.device = device or pick_device()
         self.size = resolve_size(size, self.device, available_sizes(directory))
         ckpt, config = SIZES[self.size]
         self._torch = torch
-        self._predictor = SAM2ImagePredictor(build_sam2(config, str(Path(directory) / ckpt), device=self.device))
+        # One model for both tools: the video predictor is a SAM2Base, so the image predictor can wrap it
+        # (checked in the M3 spike). Loading two copies would double the memory (large: ~0.9 GB each).
+        self._video = build_sam2_video_predictor(config, str(Path(directory) / ckpt), device=self.device)
+        self._predictor = SAM2ImagePredictor(self._video)
         self._key: str | None = None
         # Warm-up: the first set_image/predict on MPS is ~2.5 s slower (kernel compilation). Pay it here,
         # since the seeder is loaded in the background on first SAM use, not on the user's first click.
@@ -121,3 +187,44 @@ class SamSeeder:
                 multimask_output=multimask,
             )
         return masks[int(np.argmax(scores))] > 0
+
+    def track(self, frames: list[np.ndarray], start: int, masks: dict[str, np.ndarray], reverse: bool):
+        """Follow each tag's mask from frames[start] through the list (backward if ``reverse``).
+
+        Yields (local index, {tag: (bool mask, confidence)}) for every frame but ``start``, in processing order.
+        Confidence = mean SAM probability inside the mask (0 when the mask is empty).
+        """
+        torch = self._torch
+        tags = sorted(masks)
+        h, w = frames[0].shape[:2]
+        images = _frames_tensor(frames, self._video.image_size)
+        with torch.inference_mode(), self._context(), _fast_attention(self.device):
+            with _frames_from_memory(images, h, w):
+                state = self._video.init_state(video_path="<memory>", offload_video_to_cpu=len(frames) > OFFLOAD_AFTER)
+            try:
+                for k, tag in enumerate(tags):
+                    self._video.add_new_mask(state, frame_idx=start, obj_id=k, mask=np.asarray(masks[tag], bool))
+                for i, obj_ids, logits in self._video.propagate_in_video(state, start_frame_idx=start, reverse=reverse):
+                    if i == start:
+                        continue
+                    out = {}
+                    for j, oid in enumerate(obj_ids):
+                        lg = logits[j, 0]
+                        m = lg > 0
+                        conf = float(torch.sigmoid(lg[m]).mean()) if bool(m.any()) else 0.0
+                        out[tags[oid]] = (m.cpu().numpy(), conf)
+                    yield i, out
+            finally:
+                self._video.reset_state(state)
+                self._key = None  # tracking used the model: the next seed click must read its frame again
+
+    def release(self) -> None:
+        """Free the model's memory now (MPS/CUDA keep freed blocks cached otherwise)."""
+        self._video = self._predictor = None
+        import gc
+
+        gc.collect()
+        if self.device.startswith("mps"):
+            self._torch.mps.empty_cache()
+        elif self.device.startswith("cuda"):
+            self._torch.cuda.empty_cache()

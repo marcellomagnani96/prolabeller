@@ -84,3 +84,41 @@ def test_seed_provenance_is_stored(tmp_path):
     assert sc.data["regions"]["n1"]["seed"] == seed
     sc.record_frame("f1", old=[], new=[{**new[0], "id": "n2"}], annotator="MM", provenance={"n2": {"tool": "polygon"}})
     assert "seed" not in sc.data["regions"]["n2"]
+
+
+from prolabeller.sidecar import Sidecar
+
+
+def test_review_state_round_trip(tmp_path):
+    sc = Sidecar.load(tmp_path, "P")
+    assert sc.review("f1") is None and sc.data["export_unreviewed"] is True
+    sc.set_review("f1", {"run": "r1", "from": "f0", "state": "todo", "suspicious": None})
+    sc.set_review("f2", {"run": "r1", "from": "f0", "state": "todo", "suspicious": "ICA disappeared"})
+    sc.set_review_state("f1", "accepted", "MM", ms=1200)
+    sc.add_run("r1", {"frames": 2})
+    sc.save()
+    again = Sidecar.load(tmp_path, "P")
+    assert again.review("f1")["state"] == "accepted" and again.review("f1")["reviewed_by"] == "MM"
+    assert again.review("f1")["review_ms"] == 1200
+    assert again.unreviewed() == {"f2"} and again.data["runs"]["r1"]["frames"] == 2
+    again.set_review("f2", None)
+    assert again.review("f2") is None
+
+
+def test_propagated_regions_keep_their_origin(tmp_path):
+    sc = Sidecar.load(tmp_path, "P")
+    region = {"id": "x1", "type": "POLYGON", "tags": ["FD"], "points": [{"x": 0, "y": 0}] * 3}
+    sc.record_frame("f1", old=[], new=[region], annotator="MM",
+                    provenance={"x1": {"tool": "propagated", "propagation": {"run": "r1", "from": "f0"}}})
+    entry = sc.data["regions"]["x1"]
+    assert entry["tool"] == "propagated" and entry["propagation"] == {"run": "r1", "from": "f0"}
+
+
+def test_back_to_todo_forgets_the_reviewer(tmp_path):
+    sc = Sidecar.load(tmp_path, "P")
+    sc.set_review("f1", {"run": "r1", "from": "f0", "state": "todo", "suspicious": None})
+    sc.set_review_state("f1", "accepted", "MM")
+    assert sc.review("f1")["reviewed_by"] == "MM" and sc.review("f1")["reviewed"]
+    sc.set_review_state("f1", "todo", "MM")  # undo of the accept
+    assert sc.review("f1")["state"] == "todo"
+    assert "reviewed_by" not in sc.review("f1") and "reviewed" not in sc.review("f1")
