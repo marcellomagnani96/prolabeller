@@ -13,7 +13,8 @@
     "build:engine": "node scripts/build-engine.mjs",
     "test": "vitest run",
     "postinstall": "node scripts/dev-app-name.mjs",
-    "dist": "node scripts/dist.mjs"
+    "dist": "node scripts/dist.mjs",
+    "deliver": "node scripts/deliver.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",

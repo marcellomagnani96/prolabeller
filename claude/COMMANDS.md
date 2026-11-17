@@ -150,3 +150,13 @@ the two SAM weights in `~/.cache/prolabeller/models` (see "SAM weights (dev)"); 
 (Python, packages and the Electron zip are downloaded once). The unpacked app is next to the dmg, in
 `mac-arm64/ProLabeller.app`. The big files (engine, installer) stay outside the repo; the only thing written inside it is
 the git-ignored `app/out/` of the electron-vite build.
+
+```bash
+cd app && npm run deliver         # copies the checked dmg to ../human/results/package/<date>_<version>/ with release-notes.md
+```
+Run it after the checks. It keeps only the latest version in `human/results/package/` (the folder is on the
+iCloud-synced Desktop, which is intended: it is what the user sends to colleagues). The dmg is git-ignored, never
+committed. It ends by printing a `gh release create v<version> …` command that archives the dmg and the notes in
+GitHub Releases: run it only with the user's OK, and only after `main` is pushed to the private repo. The text of
+the notes is `app/scripts/release-notes.md` (`{version}` is replaced); the install guide in the root `README.md`
+repeats it, so edit both together.

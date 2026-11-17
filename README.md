@@ -25,10 +25,37 @@ projects open as they are and every export stays compatible.
 Patient data never leave your computer: videos and projects stay in your folders, and the app opens no network
 connection.
 
+## Install (Mac)
+
+Download `ProLabeller-<version>.dmg` from the [Releases page](../../releases). Everything is in the installer
+(the app, Python, the AI models), nothing else to download.
+
+**Requirements.** Mac with an Apple M chip (M1 or later), macOS 12.3 or later, about 4 GB of free disk space
+(2.5 GB for the app, plus the 1.5 GB installer while installing). No internet needed.
+
+**Install.**
+1. Open the `.dmg` and drag **ProLabeller** onto **Applications**.
+2. Open ProLabeller from Applications. The first time, macOS says it cannot verify the developer and that
+   ProLabeller was not opened (the app is not signed with an Apple certificate). Open
+   **System Settings → Privacy & Security**, scroll down to the message about ProLabeller, click **Open Anyway**,
+   then confirm with your password or Touch ID. You do this once.
+3. To update, install the new version over the old one: projects and settings stay.
+
+In the app, **ProLabeller → Third-Party Licences…** lists the software it includes, and **Help → Show Log Files**
+opens the folder with the log.
+
+**If something goes wrong.** Help → **Show Log Files** opens the folder with `prolabeller.log`; send that file to
+the authors. The log contains no images, but it may contain file paths and video file names: check them before
+sending if the names identify patients.
+
+**Uninstall.** Drag ProLabeller from Applications to the Bin. Settings stay in
+`~/Library/Application Support/ProLabeller` (delete that folder too to remove everything). Your projects are never
+touched.
+
 ## Status
 
-In development. Installers for macOS and Windows are coming; until then the app runs from source (see
-[`claude/COMMANDS.md`](claude/COMMANDS.md)).
+In development. The Mac installer (Apple Silicon) is described above; a Windows installer is coming. To run the app
+from source, see [`claude/COMMANDS.md`](claude/COMMANDS.md).
 
 ## Repository
 
