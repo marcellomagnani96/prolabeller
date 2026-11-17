@@ -136,9 +136,14 @@ function useDevUserData(): void {
 
 /** ProLabeller → Third-Party Licences…: the list built with the installer, in a plain text window. */
 function showNotices(): void {
-  const file = join(process.resourcesPath, "THIRD-PARTY-NOTICES.txt");
-  if (!app.isPackaged || !existsSync(file)) {
+  if (!app.isPackaged) {
     void dialog.showMessageBox({ message: "Third-party licences", detail: "The list is built with the installer (npm run dist) and shown in the installed app." });
+    return;
+  }
+  const file = join(process.resourcesPath, "THIRD-PARTY-NOTICES.txt");
+  if (!existsSync(file)) {
+    log.write(`[app] THIRD-PARTY-NOTICES.txt is missing: ${file}`);
+    void dialog.showMessageBox({ message: "Third-party licences", detail: "The licence list is missing from this installation. Please reinstall ProLabeller." });
     return;
   }
   const w = new BrowserWindow({ width: 760, height: 640, title: "Third-Party Licences", parent: win ?? undefined });
