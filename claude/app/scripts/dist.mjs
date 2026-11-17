@@ -1,13 +1,14 @@
 // npm run dist: the Mac installer, ProLabeller-<version>.dmg, in ~/.cache/prolabeller/builds/<version>/.
 // Everything inside: the app, a relocatable Python with the engine, both SAM weights, the third-party licences.
-// Unsigned by Apple: ad-hoc signature only (needed on Apple silicon). Mac with M chip, macOS 12.3 or later.
+// Unsigned by Apple: ad-hoc signature only (needed on Apple silicon). Mac with M chip, macOS 14 (Sonoma) or later (MIN_MACOS).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Arch, build, Platform } from "electron-builder";
 import { buildEngine } from "./build-engine.mjs";
+import { checkMinMacos } from "./lib/macos.mjs";
 import { writeNotices } from "./lib/notices.mjs";
-import { APP_DIR, BUILDS, MODEL_FILES, MODELS_DIR, REPO_ROOT, sitePackages, STAGE } from "./lib/paths.mjs";
+import { APP_DIR, BUILDS, MIN_MACOS, MODEL_FILES, MODELS_DIR, REPO_ROOT, sitePackages, STAGE } from "./lib/paths.mjs";
 
 const MIN_WEIGHT_BYTES = 100 * 1024 * 1024; // a cut-off download or a placeholder must not reach the installer
 const problems = MODEL_FILES.flatMap((f) => {
@@ -23,6 +24,7 @@ if (problems.length) {
 const { version } = JSON.parse(readFileSync(join(APP_DIR, "package.json"), "utf8"));
 
 const engine = await buildEngine();
+checkMinMacos(sitePackages(engine), MIN_MACOS); // a wheel built for a newer macOS than the one we declare would crash on the colleague's Mac
 const notices = join(STAGE, "THIRD-PARTY-NOTICES.txt");
 writeNotices(notices, sitePackages(engine), APP_DIR);
 execFileSync("npx", ["electron-vite", "build"], { cwd: APP_DIR, stdio: "inherit" });
@@ -53,7 +55,7 @@ await build({
       category: "public.app-category.medical",
       identity: "-", // ad-hoc: no Apple Developer certificate (spec, Q3)
       hardenedRuntime: false,
-      minimumSystemVersion: "12.3",
+      minimumSystemVersion: MIN_MACOS,
     },
     dmg: { title: "ProLabeller ${version}", artifactName: "ProLabeller-${version}.dmg" },
   },

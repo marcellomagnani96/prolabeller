@@ -144,7 +144,7 @@ It builds a relocatable Python 3.13.9 (from uv) with the engine and the exact ve
 cd app && npm run dist            # builds ~/.cache/prolabeller/builds/<version>/ProLabeller-<version>.dmg
 ```
 `npm run dist` does everything in one go: engine staging (the step above), third-party licences, the electron-vite
-build, and electron-builder. The installer is for Macs with an M chip, macOS 12.3 or later, with an ad-hoc signature
+build, and electron-builder. The installer is for Macs with an M chip, macOS 14 (Sonoma) or later (`MIN_MACOS` in `app/scripts/lib/paths.mjs`; the build fails if a staged wheel needs a newer macOS), with an ad-hoc signature
 (no Apple Developer certificate: on first opening, System Settings → Privacy & Security → Open Anyway). It needs
 the two SAM weights in `~/.cache/prolabeller/models` (see "SAM weights (dev)"); internet only the first time
 (Python, packages and the Electron zip are downloaded once). The unpacked app is next to the dmg, in

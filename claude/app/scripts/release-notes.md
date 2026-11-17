@@ -3,7 +3,7 @@
 Labelling software for AI training data: intraoperative video, VoTT 2.2.0 compatible, with SAM 2.1 assistance.
 
 ## Requirements
-Mac with an Apple M chip (M1 or later), macOS 12.3 or later, about 4 GB of free disk space (2.5 GB for the app,
+Mac with an Apple M chip (M1 or later), macOS 14 (Sonoma) or later, about 4 GB of free disk space (2.5 GB for the app,
 plus the 1.5 GB installer while installing). No internet needed: everything, including the SAM 2.1 models, is in
 the installer.
 
@@ -23,7 +23,7 @@ On an M-chip Mac the window opens in about 6 seconds. The AI model (SAM) loads t
 seconds. Propagating labels takes about 1.5 seconds per frame with 6 structures (large model, Apple GPU).
 
 ## If something goes wrong
-Help → **Show Log Files** opens the folder with `prolabeller.log`. Send that file to Marcello Magnani. The log
+Help → **Show Log Files** opens the folder with `prolabeller.log`. Send that file to the authors (Marcello Magnani). The log
 contains no images, but it may contain file paths and video file names: check them before sending if the names
 identify patients.
 

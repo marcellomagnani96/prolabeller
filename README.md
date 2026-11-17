@@ -27,10 +27,10 @@ connection.
 
 ## Install (Mac)
 
-Download `ProLabeller-<version>.dmg` from the [Releases page](../../releases). Everything is in the installer
-(the app, Python, the AI models), nothing else to download.
+You receive `ProLabeller-<version>.dmg` as a shared link (repository members can also use the
+[Releases page](../../releases)). Everything is in the installer (the app, Python, the AI models), nothing else to download.
 
-**Requirements.** Mac with an Apple M chip (M1 or later), macOS 12.3 or later, about 4 GB of free disk space
+**Requirements.** Mac with an Apple M chip (M1 or later), macOS 14 (Sonoma) or later, about 4 GB of free disk space
 (2.5 GB for the app, plus the 1.5 GB installer while installing). No internet needed.
 
 **Install.**
@@ -45,7 +45,7 @@ In the app, **ProLabeller → Third-Party Licences…** lists the software it in
 opens the folder with the log.
 
 **If something goes wrong.** Help → **Show Log Files** opens the folder with `prolabeller.log`; send that file to
-the authors. The log contains no images, but it may contain file paths and video file names: check them before
+the authors (Marcello Magnani). The log contains no images, but it may contain file paths and video file names: check them before
 sending if the names identify patients.
 
 **Uninstall.** Drag ProLabeller from Applications to the Bin. Settings stay in
