@@ -10,7 +10,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "postinstall": "node scripts/dev-app-name.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
