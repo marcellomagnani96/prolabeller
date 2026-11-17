@@ -134,6 +134,17 @@ function useDevUserData(): void {
   app.setPath("userData", dev);
 }
 
+/** ProLabeller → Third-Party Licences…: the list built with the installer, in a plain text window. */
+function showNotices(): void {
+  const file = join(process.resourcesPath, "THIRD-PARTY-NOTICES.txt");
+  if (!app.isPackaged || !existsSync(file)) {
+    void dialog.showMessageBox({ message: "Third-party licences", detail: "The list is built with the installer (npm run dist) and shown in the installed app." });
+    return;
+  }
+  const w = new BrowserWindow({ width: 760, height: 640, title: "Third-Party Licences", parent: win ?? undefined });
+  void w.loadFile(file);
+}
+
 app.whenReady().then(() => {
   engine = startEngine((code) => {
     log.write(`[app] engine exited with code ${code}`);
@@ -155,7 +166,7 @@ app.whenReady().then(() => {
   createWindow();
   buildMenu(() => win, {
     showLogs: () => void shell.openPath(app.getPath("logs")),
-    showNotices: () => {}, // Task 4
+    showNotices,
   });
   if (process.env.PROLABELLER_SMOKE_DIR && win) void runSmoke(win, process.env.PROLABELLER_SMOKE_DIR);
   app.on("activate", () => {

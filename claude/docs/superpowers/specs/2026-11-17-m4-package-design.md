@@ -17,7 +17,7 @@ senza installare Python, `uv`, modelli o altro, anche senza internet. Oggi l'app
 | Aggiornamenti | A mano: nuovo `.dmg` installato sopra il vecchio; progetti e impostazioni restano. |
 | Distribuzione | Ai colleghi: link a un file condiviso (Drive/OneDrive). Archivio: ogni versione anche nelle Releases del repo GitHub privato, pubblicata solo con l'OK dell'utente ogni volta. |
 | Dove finisce il file | Solo l'ultima versione consegnata in `human/results/package/<YYYY-MM-DD>_<versione>/`; alla successiva la precedente si cancella (resta su GitHub). Le build di prova in `~/.cache/prolabeller/builds`, fuori da iCloud. |
-| Licenze di terzi | Bottone "Third-party licences" nel pannello About, che apre l'elenco completo. |
+| Licenze di terzi | Voce "Third-Party Licences…" sotto About nel menu ProLabeller, che apre l'elenco completo. |
 | Problemi dei colleghi | Help → "Show log files" apre la cartella del log; il collega manda il file. |
 | Istruzioni | In inglese nel README della pagina GitHub e nelle note della release: installare, "Apri comunque", dove è il log. Requisiti: Mac con chip M, macOS 12.3 o successivo, ~2,5 GB liberi. |
 | Prova prima di consegnare | Verifica di Claude sul Mac dell'utente come fosse nuovo (app dal `.dmg`, senza cartelle del codice, `uv` né cache), poi **un** collega pilota, poi gli altri. |
@@ -53,8 +53,7 @@ vecchio diventa `prolabeller.old.log` (se ne tengono due). Help → "Show log fi
 Nel log non finiscono immagini né dati dei pazienti: solo i messaggi che oggi vanno nel terminale (che possono
 contenere percorsi di file, come oggi).
 
-**About.** Il pannello About resta (autori e licenza GPL) e prende un bottone "Third-party licences" che apre
-`THIRD-PARTY-NOTICES.txt` in una finestra di testo dell'app.
+**Licenze di terzi.** Il pannello About del Mac è una finestra di sistema e non può avere bottoni: la voce "Third-Party Licences…" sta nel menu ProLabeller subito sotto "About ProLabeller" e apre `THIRD-PARTY-NOTICES.txt` in una finestra dell'app.
 
 **Consegna.** Uno script copia il `.dmg` controllato in `human/results/package/<data>_<versione>/` (cancellando la
 versione precedente lì) e prepara le note della release; la pubblicazione su GitHub (`gh release create` sul repo

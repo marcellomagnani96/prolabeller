@@ -35,6 +35,7 @@ export function buildMenu(win: () => BrowserWindow | null, actions: MenuActions 
           label: app.name,
           submenu: [
             { role: "about" },
+            { label: "Third-Party Licences…", click: () => actions.showNotices() },
             { type: "separator" },
             item("Settings…", "settings", "Cmd+,", true),
             { type: "separator" },
