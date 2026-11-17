@@ -205,7 +205,7 @@ export function StyleLab() {
       </section>
 
       <div className="lab-row lab-foot">
-        <button onClick={() => setTheme(DEFAULT_THEME)}><Icon name="undo" /> Reset to today's look</button>
+        <button onClick={() => setTheme(DEFAULT_THEME)}><Icon name="undo" /> Reset to the default look</button>
         <button onClick={() => {
           void navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
           setCopied(true);

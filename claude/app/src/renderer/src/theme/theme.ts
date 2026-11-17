@@ -83,7 +83,7 @@ export const ICON_VARIANTS: Record<IconFamily, { id: string; label: string; stro
 const STATUS = { ok: "#3fb950", danger: "#f85149", warn: "#e3b341", todo: "#6b7079" };
 
 export const PALETTES: { id: string; label: string; colors: Colors }[] = [
-  { id: "graphite", label: "Graphite (today)", colors: { bg: "#1e1f22", panel: "#2b2d31", panel2: "#33363c", line: "#3f434a", text: "#e6e7ea", muted: "#9a9ea6", accent: "#3d8bfd", stage: "#111214", ...STATUS } },
+  { id: "graphite", label: "Graphite", colors: { bg: "#1e1f22", panel: "#2b2d31", panel2: "#33363c", line: "#3f434a", text: "#e6e7ea", muted: "#9a9ea6", accent: "#3d8bfd", stage: "#111214", ...STATUS } },
   { id: "apple", label: "Apple dark", colors: { bg: "#1c1c1e", panel: "#262628", panel2: "#3a3a3c", line: "#3d3d40", text: "#f2f2f7", muted: "#98989f", accent: "#0a84ff", stage: "#0e0e10", ok: "#30d158", danger: "#ff453a", warn: "#ffd60a", todo: "#636366" } },
   { id: "midnight", label: "Midnight violet", colors: { bg: "#0f1115", panel: "#161920", panel2: "#1f232c", line: "#2a2f3a", text: "#e8eaf0", muted: "#8b93a3", accent: "#7c6cff", stage: "#08090c", ...STATUS } },
   { id: "teal", label: "Slate teal", colors: { bg: "#121619", panel: "#1a2024", panel2: "#232b30", line: "#2f393f", text: "#e6edf0", muted: "#8fa0a8", accent: "#2dd4bf", stage: "#0a0d0f", ...STATUS } },
@@ -96,8 +96,8 @@ export const DEFAULT_THEME: Theme = {
   fontNum: "same",
   sizeText: 13,
   sizeNum: 13,
-  colors: PALETTES[0].colors,
-  palette: "graphite",
+  colors: PALETTES.find((p) => p.id === "midnight")!.colors, // chosen by the user on 2026-11-17
+  palette: "midnight",
   iconFamily: "lucide",
   iconVariant: "regular",
   iconStroke: 1.75,
