@@ -79,21 +79,22 @@ export function bannerLabel(f: FrameInfo | null, hasRegions: boolean): string {
 export type ReviewKeyAction = "accept" | "reject" | "delete-region" | "none";
 
 /**
- * Enter / Delete / Backspace while reviewing, with any tool (the user often arrives with the tool used to label).
- * A pending SAM/Grow outline keeps them (commit, take back an input); a polygon being drawn captures them in the
- * canvas before the editor sees them. A region is deleted only with Select, as in M1/M2.
+ * The Accept / Reject keys (Enter and Delete unless changed in Settings) while reviewing, with any tool (the user
+ * often arrives with the tool used to label). `cmd` is the command of the key pressed, `isDelete` whether it was the
+ * Delete/Backspace key. A pending SAM/Grow outline keeps the keys (commit, take back an input); a polygon being drawn
+ * captures them in the canvas before the editor sees them. Delete on a selected region (Select tool) deletes the
+ * region, as in M1/M2.
  */
 export function reviewKey(
-  key: string,
+  cmd: string | null,
+  isDelete: boolean,
   ctx: { tool: string; seedPending: boolean; selectedId: string | null; review: Review | null | undefined },
 ): ReviewKeyAction {
   if (ctx.seedPending) return "none";
+  if (isDelete && ctx.tool === "select" && ctx.selectedId) return "delete-region";
   const open = ctx.review?.state === "todo"; // still to review (or suspicious)
-  if (key === "Enter") return open ? "accept" : "none";
-  if (key === "Delete" || key === "Backspace") {
-    if (ctx.tool === "select" && ctx.selectedId) return "delete-region";
-    return open ? "reject" : "none";
-  }
+  if (cmd === "accept") return open ? "accept" : "none";
+  if (cmd === "reject") return open ? "reject" : "none";
   return "none";
 }
 
@@ -117,7 +118,7 @@ export function setIntervalEnd(iv: Interval, which: "start" | "end", index: numb
  */
 export function dialogBlocked(tool: string, seedPending: boolean): string | null {
   if (seedPending) return "Finish or cancel the current outline first.";
-  if (tool === "polygon") return "Finish or cancel the current outline first, then switch to Select (S).";
+  if (tool === "polygon") return "Finish or cancel the current outline first, then switch to Select.";
   return null;
 }
 

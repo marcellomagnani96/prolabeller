@@ -170,6 +170,7 @@ export interface LookApi {
   setTitleBarHeight(px: number): Promise<void>;
   onFullscreen(cb: (on: boolean) => void): void;
   onMenu(cb: (id: string) => void): void; // commands from the native menu
+  setMenuKeys(accelerators: Record<string, string>): Promise<void>; // command id -> key shown in the menu ("" = none)
 }
 
 /** A project in Home's recent list; stats are those of the last time it was opened. */

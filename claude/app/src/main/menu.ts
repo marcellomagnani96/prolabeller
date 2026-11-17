@@ -1,13 +1,25 @@
 // The macOS menu bar (also the window menu on Windows). Every item sends a command to the page, which runs the
 // same code as the matching button. Single-key shortcuts (S, P, Space, Enter…) are shown but not registered here
 // (registerAccelerator: false): the page keeps handling the keyboard, so nothing runs twice and typing is unaffected.
+// The keys of the editor's commands can be changed in Settings → Keyboard: the page sends them (setMenuKeys) and the
+// menu is rebuilt with them; the accelerators written below are the defaults until then.
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
 
+let userKeys: Record<string, string> = {}; // command id -> accelerator chosen by the user ("" = no key)
+let windowOf: () => BrowserWindow | null = () => null;
+
+export function setMenuKeys(accelerators: Record<string, string>): void {
+  userKeys = accelerators;
+  buildMenu(windowOf);
+}
+
 export function buildMenu(win: () => BrowserWindow | null): void {
+  windowOf = win;
   const send = (id: string) => () => win()?.webContents.send("menu:command", id);
-  const item = (label: string, id: string, accelerator?: string, register = false): MenuItemConstructorOptions => ({
-    label, click: send(id), accelerator, registerAccelerator: register,
-  });
+  const item = (label: string, id: string, accelerator?: string, register = false): MenuItemConstructorOptions => {
+    const key = !register && id in userKeys ? userKeys[id] || undefined : accelerator; // ⌘ shortcuts are fixed
+    return { label, click: send(id), accelerator: key, registerAccelerator: register };
+  };
   const isMac = process.platform === "darwin";
 
   const template: MenuItemConstructorOptions[] = [
@@ -71,6 +83,10 @@ export function buildMenu(win: () => BrowserWindow | null): void {
         item("Previous Frame", "prev", "Left"),
         item("Next Labelled Frame", "next-labelled", "Shift+Right"),
         item("Previous Labelled Frame", "prev-labelled", "Shift+Left"),
+        item("One Second Forward", "second-forward", "PageDown"),
+        item("One Second Back", "second-back", "PageUp"),
+        item("First Frame", "first", "Home"),
+        item("Last Frame", "last", "End"),
         { type: "separator" },
         item("Propagate Forward", "propagate-forward", "P"),
         item("Propagate Back", "propagate-back", "Shift+P"),
@@ -88,6 +104,7 @@ export function buildMenu(win: () => BrowserWindow | null): void {
       submenu: [
         item("Show / Hide Labels", "toggle-labels", "H"),
         item("Fit Frame", "fit", "F"),
+        item("Search a Label", "search-label", "/"),
         { type: "separator" },
         item("Bigger Text", "text-bigger", "CmdOrCtrl+Plus", true),
         item("Smaller Text", "text-smaller", "CmdOrCtrl+-", true),
@@ -101,6 +118,7 @@ export function buildMenu(win: () => BrowserWindow | null): void {
       role: "help",
       submenu: [
         item("Shortcuts", "shortcuts", "CmdOrCtrl+/"),
+        item("Change Keys…", "settings-keyboard"),
         item("Tutorial", "tutorial"),
       ],
     },

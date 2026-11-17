@@ -65,27 +65,33 @@ describe("banner", () => {
 describe("review keys", () => {
   const ctx = { tool: "select", seedPending: false, selectedId: null as string | null, review: rev("todo") as Review | null };
   it("Enter accepts a propagated frame with any tool, as long as no outline is pending", () => {
-    expect(reviewKey("Enter", ctx)).toBe("accept");
-    for (const tool of ["polygon", "lasso", "sam", "grow"]) expect(reviewKey("Enter", { ...ctx, tool })).toBe("accept");
-    expect(reviewKey("Enter", { ...ctx, review: null })).toBe("none");
-    expect(reviewKey("Enter", { ...ctx, review: rev("rejected") })).toBe("none");
-    expect(reviewKey("Enter", { ...ctx, review: rev("todo", "FD disappeared") })).toBe("accept");
-    expect(reviewKey("Enter", { ...ctx, review: rev("accepted") })).toBe("none");
-    expect(reviewKey("Enter", { ...ctx, review: rev("corrected") })).toBe("none");
-    expect(reviewKey("Enter", { ...ctx, seedPending: true })).toBe("none");
+    expect(reviewKey("accept", false, ctx)).toBe("accept");
+    for (const tool of ["polygon", "lasso", "sam", "grow"]) expect(reviewKey("accept", false, { ...ctx, tool })).toBe("accept");
+    expect(reviewKey("accept", false, { ...ctx, review: null })).toBe("none");
+    expect(reviewKey("accept", false, { ...ctx, review: rev("rejected") })).toBe("none");
+    expect(reviewKey("accept", false, { ...ctx, review: rev("todo", "FD disappeared") })).toBe("accept");
+    expect(reviewKey("accept", false, { ...ctx, review: rev("accepted") })).toBe("none");
+    expect(reviewKey("accept", false, { ...ctx, review: rev("corrected") })).toBe("none");
+    expect(reviewKey("accept", false, { ...ctx, seedPending: true })).toBe("none");
   });
   it("Delete deletes the selected region, otherwise rejects a propagated frame", () => {
-    expect(reviewKey("Delete", { ...ctx, selectedId: "r" })).toBe("delete-region");
-    expect(reviewKey("Backspace", ctx)).toBe("reject");
-    expect(reviewKey("Delete", { ...ctx, review: null })).toBe("none");
-    expect(reviewKey("Delete", { ...ctx, review: rev("rejected") })).toBe("none");
-    expect(reviewKey("Delete", { ...ctx, review: rev("corrected") })).toBe("none");
-    expect(reviewKey("Delete", { ...ctx, review: rev("accepted") })).toBe("none");
-    expect(reviewKey("Delete", { ...ctx, review: rev("corrected"), selectedId: "r" })).toBe("delete-region");
+    expect(reviewKey("reject", true, { ...ctx, selectedId: "r" })).toBe("delete-region");
+    expect(reviewKey("reject", true, ctx)).toBe("reject");
+    expect(reviewKey("reject", true, { ...ctx, review: null })).toBe("none");
+    expect(reviewKey("reject", true, { ...ctx, review: rev("rejected") })).toBe("none");
+    expect(reviewKey("reject", true, { ...ctx, review: rev("corrected") })).toBe("none");
+    expect(reviewKey("reject", true, { ...ctx, review: rev("accepted") })).toBe("none");
+    expect(reviewKey("reject", true, { ...ctx, review: rev("corrected"), selectedId: "r" })).toBe("delete-region");
     // with another tool a region is never deleted by Delete: the frame is rejected
-    expect(reviewKey("Delete", { ...ctx, tool: "sam" })).toBe("reject");
-    expect(reviewKey("Delete", { ...ctx, tool: "sam", selectedId: "r" })).toBe("reject");
-    expect(reviewKey("Delete", { ...ctx, tool: "grow", seedPending: true })).toBe("none");
+    expect(reviewKey("reject", true, { ...ctx, tool: "sam" })).toBe("reject");
+    expect(reviewKey("reject", true, { ...ctx, tool: "sam", selectedId: "r" })).toBe("reject");
+    expect(reviewKey("reject", true, { ...ctx, tool: "grow", seedPending: true })).toBe("none");
+  });
+  it("keys changed in Settings: another Reject key always rejects; Delete then only deletes regions", () => {
+    expect(reviewKey("reject", false, { ...ctx, selectedId: "r" })).toBe("reject");
+    expect(reviewKey(null, true, ctx)).toBe("none");
+    expect(reviewKey(null, true, { ...ctx, selectedId: "r" })).toBe("delete-region");
+    expect(reviewKey(null, false, ctx)).toBe("none");
   });
 });
 

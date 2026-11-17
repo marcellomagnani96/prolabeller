@@ -36,6 +36,7 @@ const look: LookApi = {
   setTitleBarHeight: (px) => ipcRenderer.invoke("look:setTitleBarHeight", px),
   onFullscreen: (cb) => ipcRenderer.on("look:fullscreen", (_e, on: boolean) => cb(on)),
   onMenu: (cb) => ipcRenderer.on("menu:command", (_e, id: string) => cb(id)),
+  setMenuKeys: (accelerators) => ipcRenderer.invoke("menu:setKeys", accelerators),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);

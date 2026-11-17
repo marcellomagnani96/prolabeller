@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useCommandKeys, withKey } from "../prefs";
 import { Icon } from "../theme/Icon";
 
 interface Props {
@@ -31,6 +32,7 @@ export function secondStep(duration: number): number {
 /** Video bar: play/pause, speed, time, and the whole-video strip with labelled frames and seconds. */
 export function Timeline({ total, index, fps, tagged, range, onSeek, playing, onPlay, speed, onSpeed }: Props) {
   const bar = useRef<HTMLDivElement>(null);
+  const { keyOf } = useCommandKeys();
   const pct = (i: number) => (total > 1 ? (i / (total - 1)) * 100 : 0);
   const duration = total > 1 ? (total - 1) / fps : 0;
   const step = secondStep(duration);
@@ -45,7 +47,7 @@ export function Timeline({ total, index, fps, tagged, range, onSeek, playing, on
 
   return (
     <div className="videobar">
-      <button className="play" onClick={onPlay} disabled={total < 2} title={playing ? "Pause (Space)" : "Play (Space)"}>
+      <button className="play" onClick={onPlay} disabled={total < 2} title={withKey(playing ? "Pause" : "Play", keyOf("play"))}>
         <Icon name={playing ? "pause" : "play"} /> {playing ? "Pause" : "Play"}
       </button>
       <select className="speed" value={speed} onChange={(e) => (onSpeed(Number(e.target.value)), e.currentTarget.blur())} title="Playback speed">
