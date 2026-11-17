@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Master, ProjectSummary, SecurityToken } from "../../shared/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { STATE_TAGGED, type Master, type ProjectSummary, type SecurityToken } from "../../shared/types";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
-import { Labels, Onboarding } from "./components/Labels";
+import { Labels } from "./components/Labels";
+import { Welcome } from "./components/Welcome";
 import { TokenNotice } from "./components/TokenNotice";
 import { call } from "./engine";
+import { Settings } from "./components/Settings";
+import { Shortcuts } from "./components/Shortcuts";
+import { HOME_STEPS, Tutorial } from "./components/Tutorial";
+import { command, onMenu, usePrefs } from "./prefs";
+import { stepTextSize } from "./theme/theme";
+import { useTheme } from "./theme/ThemeContext";
 
 export function App() {
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -12,6 +19,48 @@ export function App() {
   const [annotator, setAnnotator] = useState<string | null | undefined>(undefined); // undefined = loading
   const [master, setMaster] = useState<Master | null>(null);
   const [page, setPage] = useState<"home" | "labels">("home");
+  const [panel, setPanel] = useState<"settings" | "shortcuts" | null>(null);
+  const [tourReady, setTourReady] = useState(false);
+  const [homeTour, setHomeTour] = useState(false);
+  const { setTheme } = useTheme();
+  const { prefs, setPrefs } = usePrefs();
+
+  // The tour points at the editor: start it a moment after a project is on screen.
+  useEffect(() => {
+    setTourReady(false);
+    if (!project) return;
+    const id = window.setTimeout(() => setTourReady(true), 900);
+    return () => window.clearTimeout(id);
+  }, [project]);
+
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  useEffect(
+    () =>
+      onMenu((id) => {
+        if (id === "settings") setPanel("settings");
+        else if (id === "shortcuts") setPanel((p) => (p === "shortcuts" ? null : "shortcuts"));
+        else if (id === "text-bigger") setTheme((t) => stepTextSize(t, 1));
+        else if (id === "text-smaller") setTheme((t) => stepTextSize(t, -1));
+        else if (id === "home") (setProject(null), setPage("home"));
+        else if (id === "tutorial") {
+          setPrefs((p) => ({ ...p, tutorialPending: true }));
+          if (!projectRef.current) (setPage("home"), setHomeTour(true)); // Home first; the editor part follows on opening a project
+        } else if (id === "open-project" && projectRef.current) {
+          setProject(null); // Home handles the dialog
+          window.setTimeout(() => command("open-project"), 50);
+        }
+      }),
+    [setTheme, setPrefs],
+  );
+  // ⌘/ also on Home (in the editor the editor's own keys send it).
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!projectRef.current && e.metaKey && e.key === "/" && !document.querySelector(".modal-backdrop")) (e.preventDefault(), command("shortcuts"));
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
 
   useEffect(() => {
     window.settings.get().then((s) => {
@@ -33,7 +82,8 @@ export function App() {
         }
       }
     }
-    await window.settings.rememberProject(summary.folder, summary.name);
+    const labelled = Object.values(summary.frames).reduce((n, fs) => n + fs.filter((f) => f.state === STATE_TAGGED).length, 0);
+    await window.settings.rememberProject(summary.folder, summary.name, { clips: summary.videos.length, labelled });
     setProject(summary);
   }, []);
 
@@ -47,27 +97,39 @@ export function App() {
   );
 
   if (annotator === undefined) return null;
-  if (annotator === null) {
-    return (
-      <Onboarding
-        onDone={async (initials) => {
-          await window.settings.setAnnotator(initials);
-          setAnnotator(initials);
-        }}
-      />
-    );
-  }
+  const welcome = annotator === null || !prefs.welcomeDone;
 
   return (
     <>
+      {!project && <div className="drag-strip" />}
       {project ? (
-        <Editor project={project} setProject={setProject} master={master} annotator={annotator} onClose={() => setProject(null)} />
+        <Editor project={project} setProject={setProject} master={master} annotator={annotator ?? ""} onClose={() => setProject(null)} />
       ) : page === "labels" ? (
         <Labels master={master} onMaster={setMaster} onBack={() => setPage("home")} />
       ) : (
-        <Home master={master} annotator={annotator} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
+        <Home master={master} annotator={annotator ?? ""} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
       )}
       {token && <TokenNotice token={token} onClose={() => setToken(null)} />}
+      {panel === "settings" && (
+        <Settings onClose={() => setPanel(null)} annotator={annotator} master={master}
+          onAnnotator={async (initials) => {
+            await window.settings.setAnnotator(initials);
+            setAnnotator(initials.toUpperCase());
+          }} />
+      )}
+      {panel === "shortcuts" && <Shortcuts onClose={() => setPanel(null)} />}
+      {welcome && !project && (
+        <Welcome initials={annotator} onDone={async (initials, tour) => {
+          await window.settings.setAnnotator(initials);
+          setAnnotator(initials);
+          setPrefs((p) => ({ ...p, welcomeDone: true, tutorialPending: tour }));
+          if (tour) window.setTimeout(() => setHomeTour(true), 250);
+        }} />
+      )}
+      {!project && homeTour && !welcome && !panel && page === "home" && <Tutorial steps={HOME_STEPS} onDone={() => setHomeTour(false)} />}
+      {project && tourReady && prefs.tutorialPending && !panel && (
+        <Tutorial onDone={() => setPrefs((p) => ({ ...p, tutorialPending: false }))} />
+      )}
     </>
   );
 }

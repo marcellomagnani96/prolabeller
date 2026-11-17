@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Tag } from "../../../shared/types";
 import { progressLabel } from "../propagation";
+import { Icon } from "../theme/Icon";
 
 /** Focus the dialog once when it opens (not on every render), and keep it there when the backdrop is clicked. */
 function useDialogFocus() {
@@ -48,8 +49,8 @@ export function StructuresDialog({ title, subtitle, tags, onConfirm, onCancel }:
           </label>
         ))}
         <div className="modal-buttons">
-          <button onClick={onCancel}>Cancel <kbd>Esc</kbd></button>
-          <button className="primary" disabled={on.size === 0} onClick={go}>Propagate <kbd>Enter</kbd></button>
+          <button onClick={onCancel}><Icon name="cancel" /> Cancel <kbd>Esc</kbd></button>
+          <button className="primary" disabled={on.size === 0} onClick={go}><Icon name="prop-forward" /> Propagate <kbd>Enter</kbd></button>
         </div>
       </div>
     </div>
@@ -67,7 +68,7 @@ export function ProgressDialog({ done, total, onCancel }: { done: number; total:
         <div className="progress"><i style={{ width: `${pct}%` }} /></div>
         <p className="hint">If you cancel, every frame stays as it was.</p>
         <div className="modal-buttons">
-          <button onClick={onCancel}>Cancel <kbd>Esc</kbd></button>
+          <button onClick={onCancel}><Icon name="cancel" /> Cancel <kbd>Esc</kbd></button>
         </div>
       </div>
     </div>
@@ -89,8 +90,8 @@ export function ConfirmDialog({ title, text, confirm, cancel, danger, onConfirm,
         <h2>{title}</h2>
         <p className="hint" style={{ whiteSpace: "pre-wrap" }}>{text}</p>
         <div className="modal-buttons">
-          <button onClick={onCancel}>{cancel}</button>
-          <button className={danger ? "bad" : "primary"} onClick={onConfirm}>{confirm}</button>
+          <button onClick={onCancel}><Icon name="cancel" /> {cancel}</button>
+          <button className={danger ? "bad" : "primary"} onClick={onConfirm}><Icon name={danger ? "warning" : "ok"} /> {confirm}</button>
         </div>
       </div>
     </div>

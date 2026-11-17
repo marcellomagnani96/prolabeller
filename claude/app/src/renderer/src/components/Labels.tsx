@@ -1,70 +1,182 @@
-import { useState } from "react";
-import type { Master, MasterReport } from "../../../shared/types";
+import { useEffect, useRef, useState } from "react";
+import type { Master, MasterReport, StoredMaster } from "../../../shared/types";
 import { call } from "../engine";
+import { Icon } from "../theme/Icon";
 
-/** The "Labels" section: import the master once, browse it by approach. */
+/** The "Labels" section: import label masters, see the uploaded ones, recolour labels. */
 export function Labels({ master, onMaster, onBack }: { master: Master | null; onMaster: (m: Master) => void; onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [approach, setApproach] = useState<string | null>(master ? Object.keys(master.approaches)[0] : null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [list, setList] = useState<StoredMaster[]>([]);
+  const [help, setHelp] = useState(false);
+  const [open, setOpen] = useState<string | null>(null); // every master starts collapsed
+
+  const reload = () => window.settings.get().then((s) => setList(s.masters ?? (s.master ? [{ master: s.master, addedAt: null, origin: "imported" }] : [])));
+  useEffect(() => void reload(), []);
+
+  async function use(m: Master, origin?: string) {
+    await window.settings.setMaster(m, origin);
+    onMaster(m);
+    setOpen(m.version);
+    await reload();
+  }
 
   async function importMaster() {
-    const path = await window.dialogs.openSpreadsheet("Import the label master (.xlsx)");
+    const path = await window.dialogs.openSpreadsheet("Import a label master (.xlsx, .csv or .json)");
     if (!path) return;
     try {
-      const m = await call<Master>("import_master", { path });
-      await window.settings.setMaster(m);
-      onMaster(m);
-      setApproach(Object.keys(m.approaches)[0]);
+      await use(await call<Master>("import_master", { path }));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
-  const tags = master && approach ? master.approaches[approach] : [];
+  async function saveFile(what: "template" | Master) {
+    const name = what === "template" ? "label-master-template.xlsx" : `${what.name}-${what.version}.xlsx`;
+    const path = await window.dialogs.saveFile(what === "template" ? "Save a label master template" : "Save the label master as Excel", name);
+    if (!path) return;
+    try {
+      if (what === "template") await call("write_master_template", { path });
+      else await call("save_master_xlsx", { master: what, path });
+      setNotice(`Saved ${path.split("/").pop()}`);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function recolor(m: Master, approach: string, acronym: string, color: string) {
+    try {
+      // A new colour is a new version: it becomes the one in use, and projects offer to update when opened.
+      await use(await call<Master>("recolor_master", { master: m, approach, acronym, color }), "edited in ProLabeller");
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <div className="home labels-page">
-      <button onClick={onBack}>◂ Home</button>
+      <button className="small" onClick={onBack}><Icon name="home" /> Home</button>
       <h1>Labels</h1>
-      {master ? (
-        <p className="subtitle">
-          {master.name} · version <code>{master.version}</code> · from {master.source}
-        </p>
-      ) : (
-        <p className="subtitle">No label master yet. Import the Excel file with all the labels of every approach.</p>
-      )}
-      <button className="primary" onClick={importMaster}>
-        {master ? "Import a new version…" : "Import label master…"}
-      </button>
+      <p className="subtitle">The structures you can label, one list per surgical approach.</p>
+
+      <div className="labels-actions">
+        <button className="primary" onClick={importMaster}>
+          <Icon name="import" /> Import label master
+        </button>
+        <button onClick={() => void saveFile("template")} title="An Excel file with the right columns and a few example rows">
+          <Icon name="export" /> Download template
+        </button>
+        <span className="spacer" />
+        <button className="ghost" onClick={() => setHelp((h) => !h)}>
+          <Icon name={help ? "collapse" : "help"} /> How it works
+        </button>
+      </div>
       {error && <div className="error">{error}</div>}
-      {master && (
-        <>
-          <div className="approach-tabs">
-            {Object.keys(master.approaches).map((a) => (
-              <button key={a} className={a === approach ? "selected" : ""} onClick={() => setApproach(a)}>
-                {a} <small>{master.approaches[a].length}</small>
-              </button>
-            ))}
+      {notice && <p className="hint" onClick={() => setNotice(null)}>{notice}</p>}
+
+      {help && (
+        <div className="master-help">
+          <p>A <b>label master</b> is a file with one row per label: Excel, CSV, or JSON for scripts.</p>
+          <table className="label-table master-cols">
+            <tbody>
+              <tr><td><code>approach</code></td><td>Surgical approach the label belongs to</td></tr>
+              <tr><td><code>acronym</code></td><td>Short name of the structure, used in the exported data</td></tr>
+              <tr><td><code>full name</code></td><td>Complete name of the structure</td></tr>
+              <tr><td><code>category</code></td><td>Group the label appears in</td></tr>
+              <tr><td><code>color</code></td><td>Colour of the label, as a name or a code (optional)</td></tr>
+              <tr><td><code>key</code></td><td>Keyboard shortcut, 1 to 9 (optional)</td></tr>
+            </tbody>
+          </table>
+          <p>Click a colour below to change it. Every change makes a new version of the master.</p>
+        </div>
+      )}
+
+      <h2 className="labels-list-title">Uploaded label masters</h2>
+      {list.length === 0 && <p className="muted">None yet. Import one, or start from the template.</p>}
+      {list.map((s) => (
+        <MasterRow key={s.master.version} stored={s} inUse={s.master.version === master?.version} open={open === s.master.version}
+          onToggle={() => setOpen(open === s.master.version ? null : s.master.version)}
+          onUse={() => void use(s.master)} onRemove={async () => (await window.settings.removeMaster(s.master.version), await reload())}
+          onSave={() => void saveFile(s.master)} onRecolor={(a, acr, c) => void recolor(s.master, a, acr, c)} />
+      ))}
+    </div>
+  );
+}
+
+/** A colour swatch that opens the system colour picker; the choice is saved once, when the picker closes. */
+function ColorPick({ color, disabled, onPick }: { color: string; disabled: boolean; onPick: (color: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState(color);
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  useEffect(() => setShown(color), [color]);
+  useEffect(() => {
+    const el = input.current!;
+    const done = () => el.value.toLowerCase() !== color.toLowerCase() && pick.current(el.value); // native "change" = picker closed
+    el.addEventListener("change", done);
+    return () => el.removeEventListener("change", done);
+  }, [color]);
+  return (
+    <>
+      <span className="swatch" style={{ background: shown }} />
+      <input ref={input} type="color" defaultValue={color} disabled={disabled} onInput={(e) => setShown(e.currentTarget.value)} />
+    </>
+  );
+}
+
+function MasterRow(p: {
+  stored: StoredMaster; inUse: boolean; open: boolean; onToggle: () => void; onUse: () => void; onRemove: () => void;
+  onSave: () => void; onRecolor: (approach: string, acronym: string, color: string) => void;
+}) {
+  const m = p.stored.master;
+  const approaches = Object.keys(m.approaches);
+  const [approach, setApproach] = useState(approaches[0]);
+  const added = p.stored.addedAt ? new Date(p.stored.addedAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "";
+  return (
+    <div className={`master-row ${p.open ? "open" : ""}`}>
+      <div className="master-head" onClick={p.onToggle}>
+        <Icon name={p.open ? "collapse" : "prop-forward"} />
+        <div className="master-title">
+          <b>{m.name}</b> {p.inUse && <span className="in-use">In use</span>}
+          <div className="muted small">
+            version <code>{m.version}</code> · {p.stored.origin === "imported" ? `from ${m.source}` : p.stored.origin}
+            {added && ` · ${added}`}
           </div>
+        </div>
+        <span className="muted small">{approaches.map((a) => `${a} ${m.approaches[a].length}`).join(" · ")}</span>
+        <div className="master-actions" onClick={(e) => e.stopPropagation()}>
+          {!p.inUse && <button className="small" onClick={p.onUse} title="Projects will use this version"><Icon name="accept" /> Use this one</button>}
+          <button className="small ghost" onClick={p.onSave} title="Save as an Excel file, e.g. to share with the team"><Icon name="export" /> Save as Excel</button>
+          {!p.inUse && <button className="small ghost" onClick={p.onRemove} title="Remove from this list"><Icon name="reject" /> Remove</button>}
+        </div>
+      </div>
+      {p.open && (
+        <div className="master-body">
+          {approaches.length > 1 && (
+            <div className="approach-tabs">
+              {approaches.map((a) => (
+                <button key={a} className={a === approach ? "selected" : ""} onClick={() => setApproach(a)}>
+                  {a} <small>{m.approaches[a].length}</small>
+                </button>
+              ))}
+            </div>
+          )}
           <table className="label-table">
             <thead>
-              <tr>
-                <th />
-                <th>Acronym</th>
-                <th>Full name</th>
-                <th>Category</th>
-                <th>Key</th>
-              </tr>
+              <tr><th title="Click a colour to change it">Colour</th><th>Acronym</th><th>Full name</th><th>Category</th><th>Key</th></tr>
             </thead>
             <tbody>
-              {tags.map((t) => (
+              {m.approaches[approach].map((t) => (
                 <tr key={t.acronym}>
                   <td>
-                    <span className="swatch" style={{ background: t.color }} />
+                    <label className="swatch-pick" title={p.inUse ? "Click to change the colour" : "Use this version to change its colours"}>
+                      <ColorPick color={t.color} disabled={!p.inUse} onPick={(c) => p.onRecolor(approach, t.acronym, c)} />
+                    </label>
                   </td>
-                  <td>
-                    <b>{t.acronym}</b>
-                  </td>
+                  <td><b>{t.acronym}</b></td>
                   <td>{t.name}</td>
                   <td>{t.category}</td>
                   <td>{t.key ? <kbd>{t.key}</kbd> : ""}</td>
@@ -72,12 +184,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
               ))}
             </tbody>
           </table>
-          <p className="hint">
-            To change labels, edit the Excel file (columns: approach, acronym, full name, category, color, key) and import
-            it again. Each project records the master version it was labelled with; when you open a project set up with an older version, ProLabeller offers to update it. Keys are defaults: everyone can
-            reassign them in the tag panel (right-click).
-          </p>
-        </>
+        </div>
       )}
     </div>
   );
@@ -111,9 +218,9 @@ export function ApproachDialog({
           ))}
         </select>
         <div className="modal-buttons">
-          <button onClick={onSkip}>Not now</button>
+          <button onClick={onSkip}><Icon name="skip" /> Not now</button>
           <button className="primary" onClick={() => onChoose(approach)}>
-            Use {approach}
+            <Icon name="accept" /> Use {approach}
           </button>
         </div>
       </div>
@@ -158,9 +265,9 @@ export function MasterUpdateDialog({
         </ul>
         <p className="hint">Tags are never renamed or removed, and existing regions are not touched.</p>
         <div className="modal-buttons">
-          <button onClick={onSkip}>Not now</button>
+          <button onClick={onSkip}><Icon name="skip" /> Not now</button>
           <button className="primary" onClick={onUpdate}>
-            Update this project
+            <Icon name="reload" /> Update this project
           </button>
         </div>
       </div>
@@ -169,31 +276,3 @@ export function MasterUpdateDialog({
 }
 
 /** First launch: who is labelling on this computer. */
-export function Onboarding({ onDone }: { onDone: (initials: string) => void }) {
-  const [initials, setInitials] = useState("");
-  const ok = /^[A-Za-z]{2,4}$/.test(initials.trim());
-  return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>Welcome to ProLabeller</h2>
-        <p>Your initials are stored with every region you draw (who labelled what) and in the time log.</p>
-        <label>
-          Initials
-          <input
-            autoFocus
-            value={initials}
-            maxLength={4}
-            placeholder="e.g. MM"
-            onChange={(e) => setInitials(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && ok && onDone(initials.trim().toUpperCase())}
-          />
-        </label>
-        <div className="modal-buttons">
-          <button className="primary" disabled={!ok} onClick={() => onDone(initials.trim().toUpperCase())}>
-            Start
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}

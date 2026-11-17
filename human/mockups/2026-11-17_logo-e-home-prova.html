@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>ProLabeller — prove di logo e Home</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161920; --panel2: #1f232c; --line: #2a2f3a;
+    --text: #e8eaf0; --muted: #8b93a3; --accent: #7c6cff; --lilac: #b3a9ff;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    color: var(--text); background: var(--bg);
+  }
+  body { margin: 0; padding: 48px 56px 80px; line-height: 1.45; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.4px; }
+  h2 { font-size: 20px; margin: 56px 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 8px; max-width: 70ch; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 0 0 2px; font-size: 15px; }
+  .card .why { color: var(--muted); font-size: 13px; margin: 0 0 16px; min-height: 38px; }
+  .row { display: flex; align-items: flex-end; gap: 18px; }
+  .row small { color: var(--muted); font-size: 11px; display: block; text-align: center; margin-top: 4px; }
+  .lockup { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 14px 16px; background: var(--bg); border-radius: 10px; }
+  .lockup .name { font-size: 22px; font-weight: 300; letter-spacing: 0.6px; }
+  .taglines { display: grid; gap: 8px; margin-top: 14px; max-width: 520px; }
+  .tl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-weight: 300; letter-spacing: .2px; }
+  .tl b { color: var(--accent); margin-right: 10px; font-weight: 600; }
+  .lockup .name span { font-weight: 400; color: var(--muted); }
+  .letter { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; margin-right: 8px; vertical-align: 2px; }
+
+  /* ---------- Home mockups ---------- */
+  .homes { display: grid; grid-template-columns: 1fr; gap: 28px; margin-top: 20px; }
+  .window { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .titlebar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+  .titlebar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .screen { height: 640px; position: relative; overflow: hidden; }
+  .glow { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(900px 420px at 12% -10%, rgba(124,108,255,.18), transparent 70%); }
+  button.b { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 7px; }
+  button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.b.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  svg.ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .thumb { border-radius: 8px; background:
+      linear-gradient(135deg, #3a1d24 0%, #5b2430 35%, #2b1b20 70%, #16181f 100%); position: relative; overflow: hidden; }
+  .thumb::after { content: ""; position: absolute; inset: 0; backdrop-filter: blur(6px); }
+  .thumb .poly { position: absolute; inset: 0; z-index: 1; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .status { display: flex; gap: 22px; color: var(--muted); font-size: 12px; }
+  .status b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; display: inline-block; margin-right: 6px; }
+
+  /* H1 */
+  .h1 .inner { position: relative; max-width: 980px; margin: 0 auto; padding: 56px 40px 0; }
+  .h1 .top { display: flex; align-items: center; gap: 18px; }
+  .h1 .top .spacer { flex: 1; }
+  .h1 .title { font-size: 34px; font-weight: 250; letter-spacing: 0.8px; margin: 0; }
+  .h1 .purpose { color: var(--muted); margin: 2px 0 0; font-size: 15px; }
+  .h1 .actions { display: flex; gap: 10px; margin: 30px 0 34px; }
+  .h1 .actions .b { padding: 10px 16px; font-size: 14px; }
+  .h1 h4 { margin: 0 0 12px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .h1 .projects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .h1 .proj { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .h1 .proj .thumb { height: 120px; border-radius: 0; }
+  .h1 .proj .body { padding: 12px 14px 14px; }
+  .h1 .proj b { display: block; font-size: 14px; }
+  .h1 .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 40px; border-top: 1px solid var(--line); background: rgba(15,17,21,.7); }
+
+  /* H2 */
+  .h2 .cols { position: relative; display: grid; grid-template-columns: 330px 1fr; height: 100%; }
+  .h2 .left { padding: 40px 32px; border-right: 1px solid var(--line); background: rgba(22,25,32,.6); display: flex; flex-direction: column; }
+  .h2 .left .title { font-size: 27px; font-weight: 250; letter-spacing: 0.8px; margin: 18px 0 4px; }
+  .h2 .left .purpose { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
+  .h2 .left .b { width: 100%; justify-content: flex-start; padding: 10px 14px; margin-bottom: 8px; font-size: 14px; }
+  .h2 .left .grow { flex: 1; }
+  .h2 .left .status { flex-direction: column; gap: 6px; }
+  .h2 .right { padding: 40px 36px; }
+  .h2 .right h4 { margin: 0 0 14px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .h2 .item { display: grid; grid-template-columns: 132px 1fr auto; gap: 16px; align-items: center; padding: 10px; border-radius: 10px; }
+  .h2 .item:hover, .h2 .item.first { background: var(--panel); }
+  .h2 .item .thumb { height: 74px; }
+  .h2 .item b { font-size: 15px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; max-width: 80ch; }
+</style>
+</head>
+<body>
+  <h1>ProLabeller: prove di logo e di Home (seconda prova)</h1>
+  <p class="lead">Ogni logo è mostrato in tre modi: icona dell'app in grande, la stessa icona alla misura del Dock (per vedere se si legge in piccolo), e logo con il nome come apparirà in Home. Rispondi con la lettera del logo (per esempio <b>E2</b>) e il numero della Home (<b>H1</b> o <b>H2</b>); puoi anche combinare ("le fette di E2 con il colore di E5").</p>
+
+  <h2>Seconda prova: linee fini</h2>
+  <p class="lead">Contorni sottili e morbidi, vertici minuscoli, profondità data da piani e sfumature. Il nome in peso leggero.</p>
+  <div class="grid" id="brains"></div>
+  <div class="grid" id="monos"></div>
+
+  <h2>Frase sotto il nome</h2>
+  <p class="lead">Tre versioni; nella Home qui sotto c'è la prima.</p>
+  <div class="taglines">
+    <div class="tl"><b>1</b> Data labelling for AI models</div>
+    <div class="tl"><b>2</b> Labelling software for AI training data</div>
+    <div class="tl"><b>3</b> Video labelling for training AI models</div>
+  </div>
+
+  <h2>Home</h2>
+  <p class="lead">Due disposizioni con lo stesso contenuto: logo e frase, tre azioni, progetti recenti con anteprima, stato in basso (versione, labeller, master delle etichette, SAM). Le anteprime qui sono finte; nell'app si potranno nascondere da Settings.</p>
+  <div class="homes" id="homes"></div>
+
+<script>
+// ---------- marks (second trial: fine lines) ----------
+const V = "#8b7dff", L = "#c9c2ff", C = "#7fd6f0", W = "#ffffff";
+const BRAIN = "M22 55 C17 44 21 30 33 23 C43 16 58 15 69 19 C80 23 87 33 87 44 C87 53 82 59 75 61 C77 66 74 72 67 73 C62 74 58 71 57 67 C52 66 47 69 40 69 C30 69 23 63 22 55 Z";
+const SULCI = ["M55 19 C57 30 52 37 50 44", "M34 56 C42 50 52 48 62 50", "M70 26 C74 34 72 42 68 48", "M40 24 C44 32 41 38 37 43", "M44 62 C52 59 60 60 66 62"];
+const sulci = (c, w, o = 0.7) => SULCI.map(d => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round"/>`).join("");
+const vdots = (P, r = 1.3) => P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${W}"/>`).join("");
+let uid = 0;
+function tile(inner) {
+  const id = "t" + (uid++);
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="${id}bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d2130"/><stop offset="1" stop-color="#0b0d12"/></linearGradient>
+      <radialGradient id="${id}gl" cx="0.25" cy="0.15" r="0.9"><stop offset="0" stop-color="${V}" stop-opacity=".22"/><stop offset="1" stop-color="${V}" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}st" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L}"/><stop offset="1" stop-color="${C}"/></linearGradient>
+      <linearGradient id="${id}fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${V}" stop-opacity=".55"/><stop offset="1" stop-color="${C}" stop-opacity=".15"/></linearGradient>
+      <clipPath id="${id}clip"><path d="${BRAIN}"/></clipPath>
+    </defs>
+    <rect width="100" height="100" rx="22.5" fill="url(#${id}bg)"/>
+    <rect width="100" height="100" rx="22.5" fill="url(#${id}gl)"/>
+    <rect x=".4" y=".4" width="99.2" height="99.2" rx="22.2" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width=".8"/>
+    ${inner(id)}
+  </svg>`;
+}
+const marks = {
+  E1: { title: "E1 · Contorno e tracciato",
+    why: "Il cervello a linea fine; sopra, il tracciato di etichettatura di una struttura, con vertici minuscoli.",
+    svg: (id) => `<g transform="translate(-4 3) scale(1.08)"><path d="${BRAIN}" fill="none" stroke="url(#${id}st)" stroke-width="1.4"/>${sulci(L, .9, .5)}
+      <path d="M41 25 L54 21 L57 33 L51 43 L39 44 L35 35 Z" fill="url(#${id}fill)" stroke="${W}" stroke-width=".9" stroke-linejoin="round"/>
+      ${vdots([[41,25],[54,21],[57,33],[51,43],[39,44],[35,35]], 1.15)}</g>` },
+  E2: { title: "E2 · Fette",
+    why: "Il cervello fatto di sottili linee orizzontali, come fette o fotogrammi; una fetta è quella etichettata.",
+    svg: (id) => `<g transform="translate(-4 3) scale(1.08)"><g clip-path="url(#${id}clip)">${Array.from({ length: 15 }, (_, i) => 18 + i * 3.8).map(y =>
+        `<line x1="10" x2="92" y1="${y}" y2="${y}" stroke="${Math.abs(y - 48.4) < .1 ? W : L}" stroke-width="${Math.abs(y - 48.4) < .1 ? 1.3 : .7}" stroke-opacity="${Math.abs(y - 48.4) < .1 ? 1 : .55}"/>`).join("")}</g>
+      <path d="${BRAIN}" fill="none" stroke="url(#${id}st)" stroke-width="1.2"/>${vdots([[21.5,48.4],[86.8,48.4]], 1.3)}</g>` },
+  E3: { title: "E3 · Piani sovrapposti",
+    why: "Tre fotogrammi in prospettiva, come piani di un volume; sul primo il contorno del cervello. Profondità senza pesantezza.",
+    svg: (id) => {
+      const plane = (f, o) => `<g transform="matrix(.34 .17 -.34 .17 50 ${f})"><rect x="0" y="0" width="100" height="100" fill="${V}" fill-opacity="${o * .25}" stroke="${L}" stroke-opacity="${o}" stroke-width="2.4"/></g>`;
+      return `${plane(52, .25)}${plane(40, .45)}${plane(28, 1)}
+        <g transform="matrix(.34 .17 -.34 .17 50 28)"><path d="${BRAIN}" fill="url(#${id}fill)" stroke="${W}" stroke-width="2.6"/>${sulci(W, 1.8, .55)}</g>
+        <line x1="16" y1="45" x2="16" y2="69" stroke="${L}" stroke-opacity=".35" stroke-width=".7"/><line x1="84" y1="45" x2="84" y2="69" stroke="${L}" stroke-opacity=".35" stroke-width=".7"/>`;
+    } },
+};
+const monos = {
+  E4: { title: "E4 · PL in un cerchio",
+    why: "Monogramma a linea fine in un cerchio sottile; l'occhiello della P è un piccolo tracciato con i vertici.",
+    svg: (id) => `<circle cx="50" cy="50" r="31" fill="none" stroke="url(#${id}st)" stroke-width="1.1"/>
+      <path d="M40 68 V32 H53 C61 32 65 37 65 43 C65 49 61 54 53 54 H40" fill="none" stroke="${W}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M48 46 V68 H62" fill="none" stroke="${L}" stroke-width="1.6" stroke-linejoin="round"/>
+      ${vdots([[53,32],[65,43],[53,54]], 1.3)}` },
+  E5: { title: "E5 · Lettera e maschera",
+    why: "Una P sottile la cui pancia è una regione trasparente sfumata: il segno della maschera, senza peso.",
+    svg: (id) => `<path d="M38 26 H55 C65 26 70 33 70 40 C70 48 64 54 55 54 H38 Z" fill="url(#${id}fill)"/>
+      <path d="M38 76 V26 H55 C65 26 70 33 70 40 C70 48 64 54 55 54 H38" fill="none" stroke="url(#${id}st)" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M38 76 H62" stroke="${L}" stroke-width="1.5" stroke-linecap="round"/>
+      ${vdots([[55,26],[70,40],[55,54]], 1.3)}` },
+  E6: { title: "E6 · Cervello nel cerchio",
+    why: "Come il campo del microscopio: un cerchio fine, dentro il cervello a linea, un solo arco più luminoso.",
+    svg: (id) => `<circle cx="50" cy="50" r="33" fill="none" stroke="${L}" stroke-opacity=".5" stroke-width=".8"/>
+      <path d="M 50 17 A 33 33 0 0 1 83 50" fill="none" stroke="url(#${id}st)" stroke-width="1.6" stroke-linecap="round"/>
+      <g transform="translate(19 20) scale(.62)"><path d="${BRAIN}" fill="none" stroke="${W}" stroke-width="1.9"/>${sulci(L, 1.4, .6)}</g>` },
+};
+function cardFor(id, m) {
+  return `<div class="card"><h3>${m.title}</h3><p class="why">${m.why}</p>
+    <div class="row">
+      <div><div style="width:128px;height:128px">${tile(m.svg)}</div><small>icona app</small></div>
+      <div><div style="width:48px;height:48px">${tile(m.svg)}</div><small>Dock</small></div>
+      <div><div style="width:24px;height:24px">${tile(m.svg)}</div><small>piccola</small></div>
+    </div>
+    <div class="lockup"><div style="width:40px;height:40px">${tile(m.svg)}</div><div class="name">ProLabeller</div></div>
+  </div>`;
+}
+document.getElementById("brains").innerHTML = Object.entries(marks).map(([k, m]) => cardFor(k, m)).join("");
+document.getElementById("monos").innerHTML = Object.entries(monos).map(([k, m]) => cardFor(k, m)).join("");
+
+// ---------- Home mockups ----------
+const ic = {
+  plus: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  open: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H7.5a2 2 0 0 0-1.9 1.4L3 19z"/><path d="M3 19h15.2a2 2 0 0 0 1.9-1.4L22 11H7.5"/></svg>',
+  tags: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 5v6l9 9 7-7-9-9H5a2 2 0 0 0-2 1z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg>',
+  gear: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  cap: '<svg class="ic" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>',
+};
+const projects = [
+  { name: "prova_m3", clips: 1, labelled: 44, when: "today, 09:12" },
+  { name: "caso_esempio_02", clips: 1, labelled: 71, when: "16 Nov" },
+  { name: "caso_pterionale_04", clips: 3, labelled: 212, when: "11 Nov" },
+];
+const polyOverlay = (seed) => `<svg class="poly" viewBox="0 0 160 100" preserveAspectRatio="none">
+  <polygon points="${30+seed*8},20 ${80+seed*5},14 ${104+seed*4},40 ${74},70 ${36},62" fill="${V}" fill-opacity=".28" stroke="${L}" stroke-width="1.4"/>
+  <polygon points="${100},58 ${140-seed*6},52 ${146},86 ${108},88" fill="#e3b341" fill-opacity=".22" stroke="#e3b341" stroke-width="1.2"/></svg>`;
+const status = `<span><span class="dot"></span>SAM ready · <b>GPU</b></span><span>Labeller <b>MM</b></span><span>Label master <b>labels-master v3</b></span><span>Version <b class="num">0.4</b></span>`;
+const logo40 = (k) => `<div style="width:56px;height:56px">${tile(marks[k].svg)}</div>`;
+
+const H1 = `<div class="window"><div class="titlebar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+ <div class="screen h1"><div class="glow"></div><div class="inner">
+  <div class="top">${logo40("E1")}<div><p class="title">ProLabeller</p><p class="purpose">Data labelling for AI models</p></div>
+   <span class="spacer"></span><button class="b ghost">${ic.cap} Tutorial</button><button class="b ghost">${ic.gear} Settings</button></div>
+  <div class="actions"><button class="b primary">${ic.plus} New project</button><button class="b">${ic.open} Open project…</button><button class="b">${ic.tags} Labels</button></div>
+  <h4>Recent projects</h4>
+  <div class="projects">${projects.map((p, i) => `<div class="proj"><div class="thumb">${polyOverlay(i)}</div><div class="body"><b>${p.name}</b>
+    <span class="meta"><span class="num">${p.clips}</span> ${p.clips > 1 ? "clips" : "clip"}, <span class="num">${p.labelled}</span> labelled frames<br>opened ${p.when}</span></div></div>`).join("")}</div>
+ </div><div class="foot status">${status}</div></div></div>`;
+
+const H2 = `<div class="window"><div class="titlebar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+ <div class="screen h2"><div class="glow"></div><div class="cols">
+  <div class="left">${logo40("E1")}<div class="title">ProLabeller</div><p class="purpose">Data labelling for AI models</p>
+   <button class="b primary">${ic.plus} New project</button><button class="b">${ic.open} Open project…</button><button class="b">${ic.tags} Labels</button>
+   <div class="grow"></div>
+   <button class="b ghost">${ic.cap} Tutorial</button><button class="b ghost">${ic.gear} Settings</button>
+   <div class="status" style="margin-top:14px">${status}</div></div>
+  <div class="right"><h4>Recent projects</h4>
+   ${projects.map((p, i) => `<div class="item ${i === 0 ? "first" : ""}"><div class="thumb">${polyOverlay(i)}</div>
+     <div><b>${p.name}</b><div class="meta"><span class="num">${p.clips}</span> ${p.clips > 1 ? "clips" : "clip"}, <span class="num">${p.labelled}</span> labelled frames</div></div>
+     <div class="meta">${p.when}</div></div>`).join("")}
+  </div></div></div></div>`;
+
+document.getElementById("homes").innerHTML =
+  `<div><h3>H1 · Logo in alto, progetti a schede</h3>${H1}<p class="note">Tutto centrato in una colonna larga: si legge dall'alto verso il basso. Le schede mostrano un'anteprima grande.</p></div>
+   <div><h3>H2 · Due colonne, progetti in lista</h3>${H2}<p class="note">A sinistra identità e azioni (come una barra laterale Mac), a destra la lista dei progetti: più progetti visibili insieme, anteprime più piccole.</p></div>`;
+</script>
+</body>
+</html>

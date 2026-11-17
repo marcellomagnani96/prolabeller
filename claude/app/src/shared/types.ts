@@ -121,6 +121,7 @@ export interface DialogsApi {
   openProject(title: string): Promise<string | null>;
   openVideo(title: string): Promise<string | null>;
   openSpreadsheet(title: string): Promise<string | null>;
+  saveFile(title: string, defaultName: string): Promise<string | null>;
 }
 
 /** State of the SAM seed service as the engine reports it (`seed_status`). */
@@ -135,24 +136,54 @@ export interface SeedStatus {
 
 export interface SettingsApi {
   get(): Promise<AppSettings>;
-  rememberProject(folder: string, name: string): Promise<void>;
+  rememberProject(folder: string, name: string, stats?: { clips: number; labelled: number }): Promise<void>;
+  setThumb(folder: string, jpegB64: string): Promise<void>; // small preview for Home (this computer only)
+  getThumb(folder: string): Promise<string | null>;
   rememberToken(token: SecurityToken): Promise<void>;
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
   setAnnotator(initials: string): Promise<void>;
-  setMaster(master: Master): Promise<void>;
+  setMaster(master: Master, origin?: string): Promise<void>; // makes it the one in use and keeps it in the list
+  removeMaster(version: string): Promise<void>;
   setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
   setSamSize(size: string): Promise<void>;
   setPropagateN(n: number): Promise<void>;
 }
 
 export interface AppSettings {
-  recentProjects: { folder: string; name: string }[];
+  recentProjects: RecentProject[];
   tokens: SecurityToken[];
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
   annotator: string | null; // initials of the person using this computer
-  master: Master | null; // label master imported on this computer
+  master: Master | null; // the label master in use on this computer
+  masters?: StoredMaster[]; // every master imported or edited here, newest first (the one in use included)
   keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
   samSize?: string; // SAM size chosen on this computer ("auto" by default)
   propagateN?: number; // N frames for P / Shift+P (10 by default)
   autoOpen?: string | null; // dev: PROLABELLER_OPEN
+}
+
+/** Window look (macOS title bar and translucency). */
+export interface LookApi {
+  platform: string;
+  version(): Promise<string>;
+  setVibrancy(on: boolean): Promise<void>;
+  setTitleBarHeight(px: number): Promise<void>;
+  onFullscreen(cb: (on: boolean) => void): void;
+  onMenu(cb: (id: string) => void): void; // commands from the native menu
+}
+
+/** A project in Home's recent list; stats are those of the last time it was opened. */
+export interface RecentProject {
+  folder: string;
+  name: string;
+  clips?: number;
+  labelled?: number;
+  openedAt?: string; // ISO date
+}
+
+/** A label master kept in the "Uploaded label masters" list. */
+export interface StoredMaster {
+  master: Master;
+  addedAt: string | null; // ISO date (null: imported before the list existed)
+  origin: string; // "imported" or "edited in ProLabeller"
 }

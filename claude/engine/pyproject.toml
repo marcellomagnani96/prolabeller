@@ -1,4 +1,5 @@
 [project]
+license = "GPL-3.0-only"
 name = "prolabeller"
 version = "0.1.0"
 description = "ProLabeller engine: VoTT-compatible video labelling backend"

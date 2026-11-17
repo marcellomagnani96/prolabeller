@@ -1,0 +1,805 @@
+{
+ "home": {
+  "lucide": [
+   "house"
+  ],
+  "phosphor": [
+   "house"
+  ],
+  "tabler": [
+   "home"
+  ],
+  "heroicons": [
+   "home"
+  ],
+  "material": [
+   "home"
+  ]
+ },
+ "select": {
+  "lucide": [
+   "mouse-pointer-2"
+  ],
+  "phosphor": [
+   "cursor"
+  ],
+  "tabler": [
+   "pointer"
+  ],
+  "heroicons": [
+   "cursor-arrow-rays"
+  ],
+  "material": [
+   "arrow-selector-tool"
+  ]
+ },
+ "polygon": {
+  "lucide": [
+   "vector-polygon",
+   "pen-tool"
+  ],
+  "phosphor": [
+   "polygon"
+  ],
+  "tabler": [
+   "polygon"
+  ],
+  "heroicons": [
+   "pencil"
+  ],
+  "material": [
+   "polyline",
+   "pentagon"
+  ]
+ },
+ "lasso": {
+  "lucide": [
+   "custom:lasso"
+  ],
+  "phosphor": [
+   "lasso"
+  ],
+  "tabler": [
+   "custom:lasso"
+  ],
+  "heroicons": [
+   "custom:lasso"
+  ],
+  "material": [
+   "custom:lasso"
+  ]
+ },
+ "sam": {
+  "lucide": [
+   "sparkles"
+  ],
+  "phosphor": [
+   "sparkle"
+  ],
+  "tabler": [
+   "sparkles"
+  ],
+  "heroicons": [
+   "sparkles"
+  ],
+  "material": [
+   "auto-awesome",
+   "wand-stars",
+   "magic-button"
+  ]
+ },
+ "grow": {
+  "lucide": [
+   "paint-bucket"
+  ],
+  "phosphor": [
+   "paint-bucket"
+  ],
+  "tabler": [
+   "bucket-droplet"
+  ],
+  "heroicons": [
+   "paint-brush"
+  ],
+  "material": [
+   "format-color-fill"
+  ]
+ },
+ "retry": {
+  "lucide": [
+   "rotate-cw"
+  ],
+  "phosphor": [
+   "arrow-clockwise"
+  ],
+  "tabler": [
+   "reload"
+  ],
+  "heroicons": [
+   "arrow-path"
+  ],
+  "material": [
+   "refresh"
+  ]
+ },
+ "copy-forward": {
+  "lucide": [
+   "copy"
+  ],
+  "phosphor": [
+   "copy"
+  ],
+  "tabler": [
+   "copy"
+  ],
+  "heroicons": [
+   "document-duplicate"
+  ],
+  "material": [
+   "content-copy"
+  ]
+ },
+ "undo": {
+  "lucide": [
+   "undo-2"
+  ],
+  "phosphor": [
+   "arrow-u-up-left"
+  ],
+  "tabler": [
+   "arrow-back-up"
+  ],
+  "heroicons": [
+   "arrow-uturn-left"
+  ],
+  "material": [
+   "undo"
+  ]
+ },
+ "redo": {
+  "lucide": [
+   "redo-2"
+  ],
+  "phosphor": [
+   "arrow-u-up-right"
+  ],
+  "tabler": [
+   "arrow-forward-up"
+  ],
+  "heroicons": [
+   "arrow-uturn-right"
+  ],
+  "material": [
+   "redo"
+  ]
+ },
+ "token": {
+  "lucide": [
+   "key-round"
+  ],
+  "phosphor": [
+   "key"
+  ],
+  "tabler": [
+   "key"
+  ],
+  "heroicons": [
+   "key"
+  ],
+  "material": [
+   "key"
+  ]
+ },
+ "show": {
+  "lucide": [
+   "eye"
+  ],
+  "phosphor": [
+   "eye"
+  ],
+  "tabler": [
+   "eye"
+  ],
+  "heroicons": [
+   "eye"
+  ],
+  "material": [
+   "visibility"
+  ]
+ },
+ "hide": {
+  "lucide": [
+   "eye-off"
+  ],
+  "phosphor": [
+   "eye-slash"
+  ],
+  "tabler": [
+   "eye-off"
+  ],
+  "heroicons": [
+   "eye-slash"
+  ],
+  "material": [
+   "visibility-off"
+  ]
+ },
+ "export": {
+  "lucide": [
+   "download"
+  ],
+  "phosphor": [
+   "download-simple"
+  ],
+  "tabler": [
+   "download"
+  ],
+  "heroicons": [
+   "arrow-down-tray"
+  ],
+  "material": [
+   "download"
+  ]
+ },
+ "reload": {
+  "lucide": [
+   "refresh-cw"
+  ],
+  "phosphor": [
+   "arrows-clockwise"
+  ],
+  "tabler": [
+   "refresh"
+  ],
+  "heroicons": [
+   "arrow-path"
+  ],
+  "material": [
+   "sync"
+  ]
+ },
+ "locate": {
+  "lucide": [
+   "file-search"
+  ],
+  "phosphor": [
+   "magnifying-glass"
+  ],
+  "tabler": [
+   "file-search"
+  ],
+  "heroicons": [
+   "document-magnifying-glass"
+  ],
+  "material": [
+   "search"
+  ]
+ },
+ "prop-back": {
+  "lucide": [
+   "chevrons-left"
+  ],
+  "phosphor": [
+   "caret-double-left"
+  ],
+  "tabler": [
+   "chevrons-left"
+  ],
+  "heroicons": [
+   "chevron-double-left"
+  ],
+  "material": [
+   "keyboard-double-arrow-left"
+  ]
+ },
+ "prop-forward": {
+  "lucide": [
+   "chevrons-right"
+  ],
+  "phosphor": [
+   "caret-double-right"
+  ],
+  "tabler": [
+   "chevrons-right"
+  ],
+  "heroicons": [
+   "chevron-double-right"
+  ],
+  "material": [
+   "keyboard-double-arrow-right"
+  ]
+ },
+ "range-start": {
+  "lucide": [
+   "arrow-left-to-line"
+  ],
+  "phosphor": [
+   "arrow-line-left"
+  ],
+  "tabler": [
+   "arrow-bar-to-left"
+  ],
+  "heroicons": [
+   "backward"
+  ],
+  "material": [
+   "first-page"
+  ]
+ },
+ "range-end": {
+  "lucide": [
+   "arrow-right-to-line"
+  ],
+  "phosphor": [
+   "arrow-line-right"
+  ],
+  "tabler": [
+   "arrow-bar-to-right"
+  ],
+  "heroicons": [
+   "forward"
+  ],
+  "material": [
+   "last-page"
+  ]
+ },
+ "prop-range": {
+  "lucide": [
+   "move-horizontal"
+  ],
+  "phosphor": [
+   "arrows-horizontal"
+  ],
+  "tabler": [
+   "arrows-horizontal"
+  ],
+  "heroicons": [
+   "arrows-right-left"
+  ],
+  "material": [
+   "width"
+  ]
+ },
+ "accept": {
+  "lucide": [
+   "check"
+  ],
+  "phosphor": [
+   "check"
+  ],
+  "tabler": [
+   "check"
+  ],
+  "heroicons": [
+   "check"
+  ],
+  "material": [
+   "check"
+  ]
+ },
+ "reject": {
+  "lucide": [
+   "x"
+  ],
+  "phosphor": [
+   "x"
+  ],
+  "tabler": [
+   "x"
+  ],
+  "heroicons": [
+   "x-mark"
+  ],
+  "material": [
+   "close"
+  ]
+ },
+ "promote": {
+  "lucide": [
+   "star"
+  ],
+  "phosphor": [
+   "star"
+  ],
+  "tabler": [
+   "star"
+  ],
+  "heroicons": [
+   "star"
+  ],
+  "material": [
+   "star"
+  ]
+ },
+ "new-project": {
+  "lucide": [
+   "folder-plus"
+  ],
+  "phosphor": [
+   "folder-plus"
+  ],
+  "tabler": [
+   "folder-plus"
+  ],
+  "heroicons": [
+   "folder-plus"
+  ],
+  "material": [
+   "create-new-folder"
+  ]
+ },
+ "open-project": {
+  "lucide": [
+   "folder-open"
+  ],
+  "phosphor": [
+   "folder-open"
+  ],
+  "tabler": [
+   "folder-open"
+  ],
+  "heroicons": [
+   "folder-open"
+  ],
+  "material": [
+   "folder-open"
+  ]
+ },
+ "labels": {
+  "lucide": [
+   "tags"
+  ],
+  "phosphor": [
+   "tag"
+  ],
+  "tabler": [
+   "tags"
+  ],
+  "heroicons": [
+   "tag"
+  ],
+  "material": [
+   "sell"
+  ]
+ },
+ "folder": {
+  "lucide": [
+   "folder"
+  ],
+  "phosphor": [
+   "folder"
+  ],
+  "tabler": [
+   "folder"
+  ],
+  "heroicons": [
+   "folder"
+  ],
+  "material": [
+   "folder"
+  ]
+ },
+ "add": {
+  "lucide": [
+   "plus"
+  ],
+  "phosphor": [
+   "plus"
+  ],
+  "tabler": [
+   "plus"
+  ],
+  "heroicons": [
+   "plus"
+  ],
+  "material": [
+   "add"
+  ]
+ },
+ "import": {
+  "lucide": [
+   "file-input"
+  ],
+  "phosphor": [
+   "file-arrow-down"
+  ],
+  "tabler": [
+   "file-import"
+  ],
+  "heroicons": [
+   "arrow-down-on-square"
+  ],
+  "material": [
+   "upload-file"
+  ]
+ },
+ "start": {
+  "lucide": [
+   "play"
+  ],
+  "phosphor": [
+   "play"
+  ],
+  "tabler": [
+   "player-play"
+  ],
+  "heroicons": [
+   "play"
+  ],
+  "material": [
+   "play-arrow"
+  ]
+ },
+ "clipboard": {
+  "lucide": [
+   "clipboard-copy"
+  ],
+  "phosphor": [
+   "clipboard"
+  ],
+  "tabler": [
+   "clipboard-copy"
+  ],
+  "heroicons": [
+   "clipboard-document"
+  ],
+  "material": [
+   "content-paste"
+  ]
+ },
+ "cancel": {
+  "lucide": [
+   "circle-x"
+  ],
+  "phosphor": [
+   "x-circle"
+  ],
+  "tabler": [
+   "circle-x"
+  ],
+  "heroicons": [
+   "x-circle"
+  ],
+  "material": [
+   "cancel"
+  ]
+ },
+ "ok": {
+  "lucide": [
+   "circle-check"
+  ],
+  "phosphor": [
+   "check-circle"
+  ],
+  "tabler": [
+   "circle-check"
+  ],
+  "heroicons": [
+   "check-circle"
+  ],
+  "material": [
+   "check-circle"
+  ]
+ },
+ "skip": {
+  "lucide": [
+   "clock"
+  ],
+  "phosphor": [
+   "clock"
+  ],
+  "tabler": [
+   "clock"
+  ],
+  "heroicons": [
+   "clock"
+  ],
+  "material": [
+   "schedule"
+  ]
+ },
+ "warning": {
+  "lucide": [
+   "triangle-alert"
+  ],
+  "phosphor": [
+   "warning"
+  ],
+  "tabler": [
+   "alert-triangle"
+  ],
+  "heroicons": [
+   "exclamation-triangle"
+  ],
+  "material": [
+   "warning"
+  ]
+ },
+ "palette": {
+  "lucide": [
+   "palette"
+  ],
+  "phosphor": [
+   "palette"
+  ],
+  "tabler": [
+   "palette"
+  ],
+  "heroicons": [
+   "swatch"
+  ],
+  "material": [
+   "palette"
+  ]
+ },
+ "video": {
+  "lucide": [
+   "film"
+  ],
+  "phosphor": [
+   "film-strip"
+  ],
+  "tabler": [
+   "movie"
+  ],
+  "heroicons": [
+   "film"
+  ],
+  "material": [
+   "movie"
+  ]
+ },
+ "play": {
+  "lucide": [
+   "play"
+  ],
+  "phosphor": [
+   "play"
+  ],
+  "tabler": [
+   "player-play"
+  ],
+  "heroicons": [
+   "play"
+  ],
+  "material": [
+   "play-arrow"
+  ]
+ },
+ "pause": {
+  "lucide": [
+   "pause"
+  ],
+  "phosphor": [
+   "pause"
+  ],
+  "tabler": [
+   "player-pause"
+  ],
+  "heroicons": [
+   "pause"
+  ],
+  "material": [
+   "pause"
+  ]
+ },
+ "help": {
+  "lucide": [
+   "circle-help"
+  ],
+  "phosphor": [
+   "question"
+  ],
+  "tabler": [
+   "help-circle"
+  ],
+  "heroicons": [
+   "question-mark-circle"
+  ],
+  "material": [
+   "help"
+  ]
+ },
+ "keyboard": {
+  "lucide": [
+   "keyboard"
+  ],
+  "phosphor": [
+   "keyboard"
+  ],
+  "tabler": [
+   "keyboard"
+  ],
+  "heroicons": [
+   "command-line"
+  ],
+  "material": [
+   "keyboard"
+  ]
+ },
+ "collapse": {
+  "lucide": [
+   "chevron-down"
+  ],
+  "phosphor": [
+   "caret-down"
+  ],
+  "tabler": [
+   "chevron-down"
+  ],
+  "heroicons": [
+   "chevron-down"
+  ],
+  "material": [
+   "expand-more"
+  ]
+ },
+ "expand": {
+  "lucide": [
+   "chevron-up"
+  ],
+  "phosphor": [
+   "caret-up"
+  ],
+  "tabler": [
+   "chevron-up"
+  ],
+  "heroicons": [
+   "chevron-up"
+  ],
+  "material": [
+   "expand-less"
+  ]
+ },
+ "settings": {
+  "lucide": [
+   "settings"
+  ],
+  "phosphor": [
+   "gear-six"
+  ],
+  "tabler": [
+   "settings"
+  ],
+  "heroicons": [
+   "cog-6-tooth"
+  ],
+  "material": [
+   "settings"
+  ]
+ },
+ "user": {
+  "lucide": [
+   "user-round"
+  ],
+  "phosphor": [
+   "user"
+  ],
+  "tabler": [
+   "user"
+  ],
+  "heroicons": [
+   "user"
+  ],
+  "material": [
+   "person"
+  ]
+ },
+ "tutorial": {
+  "lucide": [
+   "graduation-cap"
+  ],
+  "phosphor": [
+   "graduation-cap"
+  ],
+  "tabler": [
+   "school"
+  ],
+  "heroicons": [
+   "academic-cap"
+  ],
+  "material": [
+   "school"
+  ]
+ }
+}

@@ -1,6 +1,7 @@
 // Per-machine settings (recent projects, VoTT security tokens, moved-video locations),
 // stored as JSON in Electron's userData folder. Never inside project folders.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
 import type { AppSettings, Master, SecurityToken } from "../shared/types";
@@ -27,9 +28,10 @@ function save(s: AppSettings): void {
   renameSync(tmp, file());
 }
 
-export function rememberProject(folder: string, name: string): void {
+export function rememberProject(folder: string, name: string, stats?: { clips: number; labelled: number }): void {
   const s = loadSettings();
-  s.recentProjects = [{ folder, name }, ...s.recentProjects.filter((p) => p.folder !== folder)].slice(0, MAX_RECENT);
+  const entry = { folder, name, ...(stats ?? {}), openedAt: new Date().toISOString() };
+  s.recentProjects = [entry, ...s.recentProjects.filter((p) => p.folder !== folder)].slice(0, MAX_RECENT);
   save(s);
 }
 
@@ -51,8 +53,11 @@ export function setAnnotator(initials: string): void {
   save(s);
 }
 
-export function setMaster(master: Master): void {
+export function setMaster(master: Master, origin = "imported"): void {
   const s = loadSettings();
+  const list = s.masters ?? (s.master ? [{ master: s.master, addedAt: null, origin: "imported" }] : []);
+  const known = list.find((m) => m.master.version === master.version);
+  s.masters = known ? list : [{ master, addedAt: new Date().toISOString(), origin }, ...list].slice(0, 30);
   s.master = master;
   save(s);
 }
@@ -72,5 +77,28 @@ export function setSamSize(size: string): void {
 export function setPropagateN(n: number): void {
   const s = loadSettings();
   s.propagateN = n;
+  save(s);
+}
+
+// Home previews: one small JPEG per recent project, in userData/thumbs (never inside the project folder).
+function thumbFile(folder: string): string {
+  return join(app.getPath("userData"), "thumbs", createHash("sha1").update(folder).digest("hex") + ".jpg");
+}
+
+export function setThumb(folder: string, jpegB64: string): void {
+  mkdirSync(join(app.getPath("userData"), "thumbs"), { recursive: true });
+  writeFileSync(thumbFile(folder), Buffer.from(jpegB64, "base64"));
+}
+
+export function getThumb(folder: string): string | null {
+  const f = thumbFile(folder);
+  return existsSync(f) ? readFileSync(f).toString("base64") : null;
+}
+
+/** Remove a master from the list (never the one in use). */
+export function removeMaster(version: string): void {
+  const s = loadSettings();
+  if (s.master?.version === version) return;
+  s.masters = (s.masters ?? []).filter((m) => m.master.version !== version);
   save(s);
 }

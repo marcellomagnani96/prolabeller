@@ -1,5 +1,6 @@
-import { forwardRef, useEffect, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useState, type ReactNode } from "react";
 import { STATE_TAGGED, type FrameInfo, type MasterTag, type Region, type Tag } from "../../../shared/types";
+import { Icon } from "../theme/Icon";
 
 interface Props {
   tags: Tag[]; // project tags (what VoTT stores)
@@ -11,10 +12,11 @@ interface Props {
   onPick: (name: string) => void;
   onAdd: (name: string) => void;
   onAssignKey: (key: string, name: string) => void; // key "0" removes the tag's key
+  extra?: ReactNode; // small controls next to the "Tags" title (Hide labels)
 }
 
 export const TagPanel = forwardRef<HTMLInputElement, Props>(function TagPanel(
-  { tags, masterTags, frames, regions, activeTag, hotkeys, onPick, onAdd, onAssignKey },
+  { tags, masterTags, frames, regions, activeTag, hotkeys, onPick, onAdd, onAssignKey, extra },
   searchRef,
 ) {
   const [query, setQuery] = useState("");
@@ -98,7 +100,10 @@ export const TagPanel = forwardRef<HTMLInputElement, Props>(function TagPanel(
 
   return (
     <aside className="tags">
-      <h3>Tags</h3>
+      <div className="side-head">
+        <h3>Tags</h3>
+        {extra}
+      </div>
       <input
         ref={searchRef}
         className="tag-search"
@@ -127,7 +132,7 @@ export const TagPanel = forwardRef<HTMLInputElement, Props>(function TagPanel(
       )}
       {adding === null ? (
         <button className="add-tag" onClick={() => setAdding("")}>
-          + Add tag
+          <Icon name="add" /> Add tag
         </button>
       ) : (
         <input

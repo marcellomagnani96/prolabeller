@@ -66,7 +66,7 @@ export function FrameCanvas(props: Props) {
     lassoRef.current = l;
     setLassoState(l);
   };
-  const [spaceDown, setSpaceDown] = useState(false);
+  const [shiftDown, setShiftDown] = useState(false); // Shift held: the pan cursor shows
 
   const colorOf = (name: string) => tags.find((t) => t.name === name)?.color ?? "#ffffff";
   const drawColor = activeTag ? colorOf(activeTag) : "#ffffff";
@@ -112,11 +112,7 @@ export function FrameCanvas(props: Props) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return;
-      if (e.code === "Space") {
-        setSpaceDown(true);
-        e.preventDefault();
-        return;
-      }
+      if (e.key === "Shift") setShiftDown(true); // Shift + drag pans the image
       if (e.key.toLowerCase() === "f" && !e.metaKey && !e.ctrlKey) {
         setView({ x: 0, y: 0, w: width, h: height });
         e.preventDefault();
@@ -132,7 +128,7 @@ export function FrameCanvas(props: Props) {
       e.stopImmediatePropagation();
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpaceDown(false);
+      if (e.key === "Shift") setShiftDown(false);
     };
     window.addEventListener("keydown", down, { capture: true });
     window.addEventListener("keyup", up, { capture: true });
@@ -144,8 +140,23 @@ export function FrameCanvas(props: Props) {
   }, [draft, width, height]);
 
   function onWheel(e: React.WheelEvent) {
+    // Trackpad: pinch arrives as a wheel event with ctrlKey (zoom); two fingers scroll in small, often fractional or
+    // sideways steps (pan). A mouse wheel sends whole vertical notches and keeps zooming, as before.
+    const pinch = e.ctrlKey;
+    const trackpadScroll = !pinch && (e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40);
+    if (trackpadScroll) {
+      const box = (e.currentTarget as Element).getBoundingClientRect(); // read now: React clears currentTarget later
+      const { deltaX, deltaY } = e;
+      setView((v) => {
+        const scale = Math.max(v.w / box.width, v.h / box.height); // image px per screen px (frame fitted inside)
+        const x = Math.max(0, Math.min(width - v.w, v.x + deltaX * scale));
+        const y = Math.max(0, Math.min(height - v.h, v.y + deltaY * scale));
+        return { ...v, x, y };
+      });
+      return;
+    }
     const p = toImage(e.clientX, e.clientY);
-    const factor = Math.exp(e.deltaY * 0.0015);
+    const factor = Math.exp(e.deltaY * (pinch ? 0.01 : 0.0015));
     setView((v) => {
       const w = Math.max(width / MAX_ZOOM, Math.min(width, v.w * factor));
       const h = (w / width) * height;
@@ -157,7 +168,7 @@ export function FrameCanvas(props: Props) {
 
   function onMouseDown(e: React.MouseEvent) {
     props.onInput();
-    if (e.button === 1 || (e.button === 0 && spaceDown)) {
+    if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       setDrag({ kind: "pan", startClient: { x: e.clientX, y: e.clientY }, startView: view });
       return;
     }
@@ -292,7 +303,7 @@ export function FrameCanvas(props: Props) {
   const shown = showRegions ? regions : [];
   const livePoints = (r: Region) => (drag && "id" in drag && drag.id === r.id ? drag.points : r.points);
   const selected = shown.find((r) => r.id === selectedId) ?? null;
-  const cursorStyle = drag?.kind === "pan" || spaceDown ? "grab" : tool === "select" ? "default" : "crosshair";
+  const cursorStyle = drag?.kind === "pan" || shiftDown ? "grab" : tool === "select" ? "default" : "crosshair";
 
   return (
     <div className={`frame-view ${props.suspicious ? "suspicious" : ""}`} onWheel={onWheel}>

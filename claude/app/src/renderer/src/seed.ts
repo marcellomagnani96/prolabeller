@@ -136,8 +136,8 @@ export class SamWaitMeter {
 /** Why SAM cannot be used right now (button title / hint), or null when it can. */
 export function samDisabledReason(status: SeedStatus | null): string | null {
   if (!status) return null;
-  if (!status.available) return "SAM model not found on this computer";
-  if (status.state === "error") return `SAM could not be loaded: ${status.error ?? "unknown error"}`;
+  if (!status.available) return "SAM is not installed: AI assistance (SAM tool, propagation) is off. Polygon, Lasso and Grow still work";
+  if (status.state === "error") return `SAM could not be loaded (${status.error ?? "unknown error"}): AI assistance is off. Polygon, Lasso and Grow still work`;
   return null;
 }
 
