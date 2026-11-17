@@ -2,10 +2,12 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PYTHON_VERSION } from "./paths.mjs";
 
 const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE)/i;
 const TEXT_FILE = /\.(txt|md|rst)$|^[^.]+$/i; // inside licenses/ folders: text files and files without extension
-const LGPL_FILE = join(dirname(fileURLToPath(import.meta.url)), "licences", "LGPL-3.0.txt");
+const LICENCES = join(dirname(fileURLToPath(import.meta.url)), "licences"); // texts fetched once from the projects, each file starts with its source
+const licenceText = (file) => readFileSync(join(LICENCES, file), "utf8").trim();
 
 function field(meta, key) {
   const m = meta.match(new RegExp(`^${key}: (.*)$`, "m"));
@@ -102,12 +104,55 @@ export function npmNotices(appDir, packages) {
   });
 }
 
+/**
+ * Python itself and the libraries python-build-standalone builds into it. Python's licence is the staged LICENSE.txt
+ * (next to site-packages). The libraries are inside lib/libpython3.13.dylib (OpenSSL, SQLite, libffi, mpdecimal, liblzma,
+ * bzip2, expat) or next to it (Tcl/Tk); zlib, ncurses and libedit are macOS's own, not shipped. Versions as reported by
+ * the staged Python 3.13.9 (python-build-standalone build 20251120) on 2026-11-17: look again when uv's build changes.
+ */
+export function pythonRuntimeNotices(sitePackages) {
+  const file = join(dirname(sitePackages), "LICENSE.txt");
+  if (!existsSync(file)) throw new Error(`The Python licence is missing from the staged engine: ${file}`);
+  const note = (what, source) => `${what}\nSource: ${source}`;
+  return [
+    {
+      name: "Python",
+      version: PYTHON_VERSION,
+      license: "CPython from python-build-standalone; Python Software Foundation License",
+      texts: [
+        `The Python interpreter and its standard library are CPython ${PYTHON_VERSION}, distributed by the python-build-standalone project and installed with uv.
+Source: https://www.python.org/downloads/source/ and https://github.com/astral-sh/python-build-standalone
+The libraries that python-build-standalone builds into the interpreter, or ships next to it, follow below, each with its licence.
+zlib, ncurses and libedit are not part of ProLabeller: Python uses the copies that macOS itself provides.
+CPython's own list of the small pieces it incorporates (Mersenne Twister, SipHash, mimalloc and others): https://docs.python.org/3.13/license.html`,
+        readFileSync(file, "utf8").trim(),
+      ],
+    },
+    { name: "OpenSSL", version: "3.5.4", license: "Apache-2.0", texts: [licenceText("OpenSSL-Apache-2.0.txt")] },
+    { name: "SQLite", version: "3.50.4", license: "public domain", texts: [note("SQLite is in the public domain; no licence text is required.", "https://www.sqlite.org/copyright.html")] },
+    { name: "libffi", version: "", license: "MIT", texts: [licenceText("libffi-MIT.txt")] },
+    { name: "mpdecimal (libmpdec)", version: "4.0.0", license: "BSD-2-Clause", texts: [licenceText("mpdecimal-BSD-2-Clause.txt")] },
+    { name: "xz / liblzma", version: "", license: "0BSD, public domain", texts: [note("liblzma is in the public domain (0BSD); no licence text is required.", "https://tukaani.org/xz/")] },
+    { name: "bzip2 / libbzip2", version: "", license: "bzip2 licence (BSD-style)", texts: [licenceText("bzip2.txt")] },
+    { name: "expat", version: "2.6.3", license: "MIT", texts: [licenceText("expat-MIT.txt")] },
+    {
+      name: "Tcl/Tk",
+      version: "8.6.14",
+      license: "Tcl/Tk licence (BSD-style)",
+      texts: [`Tcl and Tk, with the Tcl extensions itcl 4.2.4 and thread 2.8.9, are used by Python's tkinter module and are under the same terms.\n\n${licenceText("Tcl-Tk.txt")}`],
+    },
+  ];
+}
+
+// One line on purpose: the written offer is quoted and searched as a whole.
+export const SOURCE_OFFER = "Source code: ProLabeller is free software under the GNU GPL v3.0. The complete corresponding source code of ProLabeller and of the GPL/LGPL components included in this application (FFmpeg as built for PyAV and OpenCV, x264, x265 and the other libraries listed below) is available from the authors on request, for at least three years from the date you received this copy. Upstream sources are linked in each section.";
+
 export function renderNotices(sections, extra) {
   const rule = "-".repeat(78);
-  let t = "ProLabeller includes the following third-party software.\nProLabeller itself: GNU General Public License v3.0.\n\n";
+  let t = `ProLabeller includes the following third-party software.\nProLabeller itself: GNU General Public License v3.0.\n\n${SOURCE_OFFER}\n\n`;
   for (const s of sections) {
-    t += `== ${s.title} ==\n\n`;
-    for (const e of s.entries) t += `${rule}\n${e.name} ${e.version} (${e.license})\n${rule}\n${e.texts.join("\n\n") || "(no licence file shipped; licence as stated above)"}\n\n`;
+    t += `== ${s.title} ==\n\n${s.note ? `${s.note}\n\n` : ""}`;
+    for (const e of s.entries) t += `${rule}\n${[e.name, e.version].filter(Boolean).join(" ")} (${e.license})\n${rule}\n${e.texts.join("\n\n") || "(no licence file shipped; licence as stated above)"}\n\n`;
   }
   return t + `== Other ==\n\n${extra}\n`;
 }
@@ -146,13 +191,27 @@ Public License, version 2 or later; the combination is therefore distributed und
   libwebp and libsharpyuv (BSD-3-Clause), https://chromium.googlesource.com/webm/libwebp
   libvmaf (BSD-2-Clause-Patent), https://github.com/Netflix/vmaf
 
+OpenCV (opencv-python-headless, Apache-2.0) ships its own, different FFmpeg: version 7.1.1 (libavcodec, libavformat,
+libavutil, libavfilter, libswscale, libswresample, libavdevice, libpostproc), the Homebrew build of ffmpeg 7.1.1, in
+Resources/engine/lib/python3.13/site-packages/cv2/.dylibs. It is configured with --enable-gpl --enable-version3 and the
+libraries report "GPL version 3 or later" (OpenCV's own licence note, shown with its package above, describes FFmpeg as
+LGPL; this notice follows what the libraries report). It is linked with, among others, the GPL libraries x264 (core 164)
+and x265 (4.1), both GPL-2.0-or-later, Rubber Band (GPL-2.0-or-later) and vid.stab (GPL-2.0-or-later), and with LGPL
+libraries such as GnuTLS, Nettle, GMP, libssh, libbluray, libaribb24, libsoxr and LAME, besides many BSD, MIT, Apache and
+MPL libraries (AOM, dav1d, rav1e, SVT-AV1, libvpx, Opus, libwebp, libjxl, OpenEXR, FreeType, Tesseract and more). Every
+library of that folder is distributed under the licence published by its own project. The combination is distributed
+under GPL v3 or later, which is compatible with ProLabeller's GPL v3.0: the full text of the GNU General Public License
+v3.0 is ProLabeller's own LICENSE.txt in Contents/Resources.
+Source: https://ffmpeg.org (FFmpeg 7.1.1), https://opencv.org, https://github.com/opencv/opencv-python
+
 SAM 2 (Segment Anything Model 2, Meta Platforms): Apache License 2.0; model weights sam2.1_hiera_large.pt and
 sam2.1_hiera_base_plus.pt under the same licence. Source: https://github.com/facebookresearch/sam2`;
 
 export function writeNotices(outFile, sitePackages, appDir) {
   const text = renderNotices([
-    { title: "Python packages (engine)", entries: pythonNotices(sitePackages) },
-    { title: "JavaScript packages, fonts and icons (interface)", entries: npmNotices(appDir, bundledNpm(appDir)) },
+    { title: "Python runtime (interpreter and built-in libraries)", entries: pythonRuntimeNotices(sitePackages) },
+    { title: "Python packages (engine)", note: "Upstream sources: https://pypi.org/project/<package name>/ and the project page given in each package's metadata.", entries: pythonNotices(sitePackages) },
+    { title: "JavaScript packages, fonts and icons (interface)", note: "Upstream sources: https://www.npmjs.com/package/<package name>.", entries: npmNotices(appDir, bundledNpm(appDir)) },
   ], EXTRA);
-  writeFileSync(outFile, `${text}\n== GNU Lesser General Public License v3.0 ==\n\n${readFileSync(LGPL_FILE, "utf8").trim()}\n`);
+  writeFileSync(outFile, `${text}\n== GNU Lesser General Public License v3.0 ==\n\n${licenceText("LGPL-3.0.txt")}\n`);
 }

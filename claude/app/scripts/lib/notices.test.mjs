@@ -1,8 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EXTRA, bundledNpm, npmNotices, pythonNotices, renderNotices, writeNotices } from "./notices.mjs";
+import { EXTRA, SOURCE_OFFER, bundledNpm, npmNotices, pythonNotices, pythonRuntimeNotices, renderNotices, writeNotices } from "./notices.mjs";
+
+/** A staged engine as the build makes it: <engine>/lib/python3.13/site-packages, with Python's LICENSE.txt next to it. */
+function stagedEngine(licence = "PSF licence text of the fixture") {
+  const lib = join(mkdtempSync(join(tmpdir(), "engine-")), "lib", "python3.13");
+  mkdirSync(join(lib, "site-packages"), { recursive: true });
+  if (licence !== null) writeFileSync(join(lib, "LICENSE.txt"), licence);
+  return join(lib, "site-packages");
+}
 
 describe("pythonNotices", () => {
   it("reads name, version, licence and licence files of each installed package", () => {
@@ -99,6 +108,57 @@ describe("renderNotices", () => {
     expect(t).toContain("torch 2.15.0 (BSD-3-Clause)");
     expect(t.indexOf("FFmpeg note")).toBeGreaterThan(t.indexOf("torch"));
   });
+
+  it("puts the written offer of the source code before the first section", () => {
+    const t = renderNotices([{ title: "Python", entries: [] }], "x");
+    expect(t).toContain(SOURCE_OFFER);
+    expect(t.indexOf(SOURCE_OFFER)).toBeLessThan(t.indexOf("== Python =="));
+    expect(t).toContain("is available from the authors on request, for at least three years from the date you received this copy");
+    expect(t).toContain("FFmpeg as built for PyAV and OpenCV, x264, x265");
+  });
+
+  it("prints a section note under its title, and no double space for an entry without version", () => {
+    const t = renderNotices([{ title: "Libs", note: "Upstream sources: here", entries: [{ name: "libffi", version: "", license: "MIT", texts: ["T"] }] }], "x");
+    expect(t).toContain("== Libs ==\n\nUpstream sources: here\n\n");
+    expect(t).toContain("\nlibffi (MIT)\n");
+  });
+});
+
+describe("pythonRuntimeNotices", () => {
+  it("has a CPython entry with the staged LICENSE.txt, then the libraries python-build-standalone builds in", () => {
+    const e = pythonRuntimeNotices(stagedEngine());
+    expect(e[0]).toMatchObject({ name: "Python", version: "3.13.9" });
+    expect(e[0].license).toContain("CPython");
+    expect(e[0].license).toContain("python-build-standalone");
+    expect(e[0].texts.at(-1)).toBe("PSF licence text of the fixture");
+    expect(e[0].texts[0]).toContain("zlib, ncurses and libedit are not part of ProLabeller");
+    expect(e.map((x) => x.name)).toEqual(["Python", "OpenSSL", "SQLite", "libffi", "mpdecimal (libmpdec)", "xz / liblzma", "bzip2 / libbzip2", "expat", "Tcl/Tk"]);
+  });
+
+  it("includes the full text where the licence asks for the notice, and a statement for the public-domain ones", () => {
+    const by = Object.fromEntries(pythonRuntimeNotices(stagedEngine()).map((x) => [x.name, x.texts.join("\n")]));
+    expect(by.OpenSSL).toContain("Apache License");
+    expect(by.libffi).toContain("Permission is hereby granted, free of charge");
+    expect(by.expat).toContain("Permission is hereby granted, free of charge");
+    expect(by["mpdecimal (libmpdec)"]).toContain("Redistributions in binary form must reproduce the above copyright");
+    expect(by["bzip2 / libbzip2"]).toContain("Julian R Seward");
+    expect(by["Tcl/Tk"]).toContain("The authors hereby grant permission to use, copy, modify, distribute");
+    expect(by.SQLite).toContain("public domain");
+    expect(by["xz / liblzma"]).toContain("public domain");
+  });
+
+  it("fails the build when the staged Python has no LICENSE.txt", () => {
+    expect(() => pythonRuntimeNotices(stagedEngine(null))).toThrow(/Python licence is missing/);
+  });
+});
+
+describe("licence texts fetched from the projects", () => {
+  it("each file starts with its source", () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), "licences");
+    const files = readdirSync(dir).filter((f) => f !== "LGPL-3.0.txt");
+    expect(files.length).toBeGreaterThanOrEqual(6);
+    for (const f of files) expect(readFileSync(join(dir, f), "utf8"), f).toMatch(/^Source: \S+/);
+  });
 });
 
 describe("bundledNpm", () => {
@@ -119,8 +179,33 @@ describe("EXTRA and writeNotices", () => {
     expect(EXTRA).toContain("Contents/Resources");
   });
 
+  it("says that OpenCV ships its own FFmpeg 7.1.1, GPL version 3 or later, with x264 and x265", () => {
+    expect(EXTRA).toContain("OpenCV (opencv-python-headless, Apache-2.0) ships its own, different FFmpeg: version 7.1.1");
+    expect(EXTRA).toContain("cv2/.dylibs");
+    expect(EXTRA).toContain("--enable-gpl --enable-version3");
+    expect(EXTRA).toContain('"GPL version 3 or later"');
+    expect(EXTRA).toMatch(/x264 \(core 164\)\s+and x265/);
+    expect(EXTRA).toContain("full text of the GNU General Public License\nv3.0 is ProLabeller's own LICENSE.txt");
+  });
+
+  it("writes the source offer first, the CPython section, and the packages", () => {
+    const sp = stagedEngine();
+    const app = mkdtempSync(join(tmpdir(), "app-"));
+    writeFileSync(join(app, "package.json"), "{}");
+    const out = join(app, "THIRD-PARTY-NOTICES.txt");
+    writeNotices(out, sp, app);
+    const t = readFileSync(out, "utf8");
+    expect(t.indexOf(SOURCE_OFFER)).toBeGreaterThan(-1);
+    expect(t.indexOf(SOURCE_OFFER)).toBeLessThan(t.indexOf("== Python runtime"));
+    expect(t.indexOf("== Python runtime")).toBeLessThan(t.indexOf("== Python packages (engine) =="));
+    expect(t).toContain("Python 3.13.9 (CPython from python-build-standalone; Python Software Foundation License)");
+    expect(t).toContain("PSF licence text of the fixture");
+    expect(t).toContain("OpenSSL 3.5.4 (Apache-2.0)");
+    expect(t).toContain("Tcl/Tk 8.6.14 (Tcl/Tk licence (BSD-style))");
+  });
+
   it("ends with the full LGPL-3.0 text under its own heading", () => {
-    const sp = mkdtempSync(join(tmpdir(), "sp-"));
+    const sp = stagedEngine();
     const app = mkdtempSync(join(tmpdir(), "app-"));
     writeFileSync(join(app, "package.json"), "{}");
     const out = join(app, "THIRD-PARTY-NOTICES.txt");
