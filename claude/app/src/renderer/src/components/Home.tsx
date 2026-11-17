@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppSettings, Master, ProjectSummary, SecurityToken } from "../../../shared/types";
 import { call } from "../engine";
 import { Icon } from "../theme/Icon";
+import { command, onMenu } from "../prefs";
 
 interface Props {
   master: Master | null;
@@ -38,9 +39,27 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
     }
   }
 
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(
+    () => onMenu(async (id) => {
+      if (id === "open-project") openRef.current(await window.dialogs.openProject("Open a VoTT project (.vott file)"));
+    }),
+    [],
+  );
+
   return (
     <div className="home">
-      <h1>ProLabeller</h1>
+      <div className="home-top">
+        <h1>ProLabeller</h1>
+        <span className="spacer" />
+        <button className="ghost" onClick={() => command("tutorial")} title="Guided tour of the editor">
+          <Icon name="tutorial" /> Tutorial
+        </button>
+        <button className="ghost" onClick={() => command("settings")} title="Settings (⌘,)">
+          <Icon name="settings" /> Settings
+        </button>
+      </div>
       <p className="subtitle">
         VoTT-compatible labelling for intraoperative video · labelling as <b>{annotator}</b>
       </p>

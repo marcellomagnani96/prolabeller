@@ -323,3 +323,29 @@ button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: tr
 .shortcut-grid h4 { margin: 0 0 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
 .shortcut { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 2px 0; align-items: baseline; }
 .shortcut kbd { justify-self: start; margin: 0; }
+
+/* ---------- Settings, tutorial, home (M4) ---------- */
+.home-top { display: flex; align-items: center; gap: 8px; }
+.modal.settings { width: 860px; height: 600px; max-height: 88vh; padding: 0; display: grid; grid-template-columns: 200px 1fr; overflow: hidden; }
+.set-nav { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; background: var(--panel); border-right: 1px solid var(--line); }
+.set-nav h2 { font-size: 15px; margin: 0 8px 12px; }
+.set-nav button { justify-content: flex-start; }
+.set-nav button.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.set-body { padding: 18px 22px; overflow-y: auto; }
+.set-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.set-head h3 { margin: 0; font-size: 17px; }
+.set-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.set-control { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.set-control input[type="number"] { width: 80px; }
+.set-control input[type="range"] { width: 160px; }
+.set-presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.set-presets button { font-size: 12px; justify-content: flex-start; }
+.set-presets button.selected { border-color: var(--accent); }
+
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); }
+.tour-hole { position: absolute; border-radius: var(--radius-lg); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6); outline: 2px solid var(--accent); transition: all 0.25s ease; pointer-events: none; }
+.tour-card { position: absolute; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); transition: all 0.25s ease; }
+.tour-card h3 { margin: 4px 0 6px; font-size: 15px; }
+.tour-card p { margin: 0; color: var(--text); line-height: 1.45; }
+.tour-step { color: var(--muted); font-size: 11px; }

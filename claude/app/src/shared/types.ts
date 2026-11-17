@@ -163,4 +163,5 @@ export interface LookApi {
   setVibrancy(on: boolean): Promise<void>;
   setTitleBarHeight(px: number): Promise<void>;
   onFullscreen(cb: (on: boolean) => void): void;
+  onMenu(cb: (id: string) => void): void; // commands from the native menu
 }

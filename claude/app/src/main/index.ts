@@ -4,6 +4,7 @@ import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
 import { loadSettings, rememberProject, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
+import { buildMenu } from "./menu";
 import { runSmoke } from "./smoke";
 
 let engine: EngineClient;
@@ -106,6 +107,7 @@ app.whenReady().then(() => {
   }).client;
   registerIpc();
   createWindow();
+  buildMenu(() => win);
   if (process.env.PROLABELLER_SMOKE_DIR && win) void runSmoke(win, process.env.PROLABELLER_SMOKE_DIR);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -187,3 +187,22 @@ export function applyTheme(t: Theme): void {
   for (const [k, v] of Object.entries(vars)) r.setProperty(k, v);
   document.documentElement.classList.toggle("vibrant", t.vibrancy);
 }
+
+/** Text sizes offered in Settings (and ⌘+ / ⌘−): px for text and for numbers. */
+export const TEXT_SIZES: { id: "S" | "M" | "L"; label: string; text: number; num: number }[] = [
+  { id: "S", label: "Small", text: 12, num: 12 },
+  { id: "M", label: "Medium", text: 13, num: 13 },
+  { id: "L", label: "Large", text: 15, num: 15.5 },
+];
+
+/** The size id closest to the theme's text size. */
+export function textSizeOf(t: Theme): "S" | "M" | "L" {
+  return TEXT_SIZES.reduce((best, s) => (Math.abs(s.text - t.sizeText) < Math.abs(best.text - t.sizeText) ? s : best)).id;
+}
+
+/** One step bigger (+1) or smaller (−1), as ⌘+ / ⌘− do. */
+export function stepTextSize(t: Theme, dir: 1 | -1): Theme {
+  const i = TEXT_SIZES.findIndex((s) => s.id === textSizeOf(t));
+  const s = TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, i + dir))];
+  return { ...t, sizeText: s.text, sizeNum: s.num };
+}

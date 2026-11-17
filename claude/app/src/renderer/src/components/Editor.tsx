@@ -39,7 +39,8 @@ import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
 import { Icon } from "../theme/Icon";
-import { Shortcuts, TOOL_TIPS } from "./Shortcuts";
+import { TOOL_TIPS } from "./Shortcuts";
+import { command, onMenu, usePrefs } from "../prefs";
 import { useTheme } from "../theme/ThemeContext";
 import { onColor } from "../theme/theme";
 
@@ -60,13 +61,13 @@ const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "
 
 export function Editor({ project, setProject, master, annotator, onClose }: Props) {
   const { theme } = useTheme();
+  const { prefs } = usePrefs();
   const [videoId, setVideoId] = useState<string>(project.videos[0]?.id ?? "");
   const [index, setIndex] = useState(0);
   const [showRegions, setShowRegions] = useState(true);
   const [tool, setTool] = useState<Tool>("select");
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [showShortcuts, setShowShortcuts] = useState(false);
   const [toolTip, setToolTip] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -90,8 +91,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const [samSize, setSamSize] = useState("auto");
   const [prompt, setPrompt] = useState<SamPrompt>(emptyPrompt);
   const [growSeed, setGrowSeed] = useState<Point | null>(null);
-  const [tolerance, setTolerance] = useState(TOLERANCE_DEFAULT);
-  const [detail, setDetail] = useState(DETAIL_DEFAULT);
+  const [tolerance, setTolerance] = useState(prefs.tolerance ?? TOLERANCE_DEFAULT);
+  const [detail, setDetail] = useState(prefs.detail ?? DETAIL_DEFAULT);
   const [preview, setPreview] = useState<Point[][]>([]);
   const [reading, setReading] = useState(false);
   const seedReq = useRef(0);
@@ -183,6 +184,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   // be a target for a stray Delete/Backspace later.
   useEffect(() => {
     if (tool === "sam" || tool === "grow") setSelectedId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
 
   // ---- saving ---------------------------------------------------------------
@@ -605,8 +607,9 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       firstTool.current = false;
       return;
     }
+    if (!prefs.tipSeconds) return;
     setToolTip(TOOL_TIPS[tool] ?? null);
-    const id = window.setTimeout(() => setToolTip(null), 5000);
+    const id = window.setTimeout(() => setToolTip(null), prefs.tipSeconds * 1000);
     return () => window.clearTimeout(id);
   }, [tool]);
   const fromReason = !video?.exists ? "Video not found" : samBlocked ? samBlocked
@@ -624,7 +627,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       const plan = await call<PropagationPlan>("propagate_plan", { video_id: videoId, mode, ...params });
       if (plan.frames === 0) return setHint("Nothing to propagate here: the frames around are already yours or reviewed.");
       const ask = { mode, params, plan, title };
-      if (mode === "interval" && plan.longest > LONG_STRETCH) setLongAsk(ask);
+      if (mode === "interval" && plan.longest > (prefs.longInterval ?? LONG_STRETCH)) setLongAsk(ask);
       else setAsking(ask);
     } catch (e) {
       setHint((e as Error).message); // e.g. "Promote needs at least one region on this frame."
@@ -810,7 +813,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         return;
       }
       if (mod && e.key === "/") {
-        setShowShortcuts(true);
+        command("shortcuts");
         e.preventDefault();
         return;
       }
@@ -853,6 +856,39 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // ---- commands from the native menu (same code as the buttons and keys) -------------------
+  const menuRef = useRef<(id: string) => void>(() => {});
+  menuRef.current = (id: string) => {
+    const L = latest.current;
+    const neighbour = (dir: 1 | -1) => {
+      const n = neighbourTagged(L.taggedIndexes, L.index, dir);
+      if (n !== null) L.go(n);
+    };
+    const actions: Record<string, () => void> = {
+      undo: L.undo, redo: L.redo, "copy-forward": () => L.copyForward(false), "copy-forward-active": () => L.copyForward(true),
+      delete: L.deleteSelected, play: togglePlay,
+      next: () => (setPlaying(false), L.go(L.index + 1)), prev: () => (setPlaying(false), L.go(L.index - 1)),
+      "next-labelled": () => (setPlaying(false), neighbour(1)), "prev-labelled": () => (setPlaying(false), neighbour(-1)),
+      "propagate-forward": () => L.propagateFrom(1), "propagate-back": () => L.propagateFrom(-1),
+      "interval-start": () => L.markInterval("start"), "interval-end": () => L.markInterval("end"),
+      "propagate-interval": propagateInterval, promote,
+      accept: () => void L.review_("accepted"), reject: () => void L.review_("rejected"),
+      "toggle-labels": () => setShowRegions((x) => !x),
+      fit: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "f" })),
+      export: exportClick, token: () => token && setShowToken(true),
+      "tool:select": () => setTool("select"), "tool:polygon": () => setTool("polygon"), "tool:lasso": () => setTool("lasso"),
+      "tool:grow": () => setTool("grow"),
+      "tool:sam": () => (L.samBlocked ? setHint(`${L.samBlocked} — Grow (G) still works.`) : setTool("sam")),
+    };
+    if (actions[id]) actions[id]();
+    else if (id.startsWith("propagate-n:")) {
+      const n = clampN(Number(id.slice(12)));
+      setPropN(n);
+      setNText(String(n));
+    } else if (id.startsWith("sam-size:")) void chooseSamSize(id.slice(9));
+  };
+  useEffect(() => onMenu((id) => menuRef.current(id)), []);
 
   // ---- export / relink ---------------------------------------------------------------
   /** include: true = all frames, false = reviewed only, null = the choice remembered for this project. */
@@ -956,8 +992,11 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     <div className={`editor tools-${theme.layoutTools} tags-${theme.layoutTags}`}>
       <header className="toolbar">
         <div className="toolbar-left">
-          <button className="small" onClick={onClose} title="Back to home">
+          <button className="small" onClick={onClose} title="Back to home (⇧⌘H)">
             <Icon name="home" /> Home
+          </button>
+          <button className="small ghost" onClick={() => command("settings")} title="Settings (⌘,)">
+            <Icon name="settings" /> Settings
           </button>
         </div>
         <div className="toolbar-center">{theme.layoutTools === "top" && tools}</div>
@@ -976,7 +1015,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           <button disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
             <Icon name="redo" /> Redo
           </button>
-          <button onClick={() => setShowShortcuts(true)} title="All shortcuts (⌘/)">
+          <button onClick={() => command("shortcuts")} title="All shortcuts (⌘/)">
             <Icon name="help" /> Help
           </button>
         </div>
@@ -1091,7 +1130,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           range={interval.start !== null && interval.end !== null ? [interval.start, interval.end]
             : interval.start !== null ? [interval.start, interval.start] : interval.end !== null ? [interval.end, interval.end] : null} />
         {theme.frameBar === "bottom" && frameBar}
-        <ReviewStrip cells={cells} current={index} filter={filter} onFilter={setFilter} onSeek={go}
+        <ReviewStrip defaultOpen={prefs.reviewOpen} cells={cells} current={index} filter={filter} onFilter={setFilter} onSeek={go}
           onAccept={() => void review_("accepted")} onReject={() => void review_("rejected")} onPromote={promote}
           canAccept={review?.state === "todo"} canReject={review?.state === "todo"}
           canPromote={!!review && regions.length > 0 && progress === null} />
@@ -1115,7 +1154,6 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         }
       />
 
-      {showShortcuts && <Shortcuts onClose={() => setShowShortcuts(false)} />}
       {master && !project.approach && !approachAsked && (
         <ApproachDialog master={master} onChoose={chooseApproach} onSkip={() => setApproachAsked(true)} />
       )}

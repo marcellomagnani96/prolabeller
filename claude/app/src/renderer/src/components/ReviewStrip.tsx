@@ -3,6 +3,7 @@ import { counts, matches, type Cell, type Filter } from "../propagation";
 import { Icon, type IconName } from "../theme/Icon";
 
 interface Props {
+  defaultOpen: boolean;
   cells: Cell[];
   current: number;
   filter: Filter;
@@ -25,7 +26,7 @@ export function ReviewStrip(p: Props) {
   useEffect(() => {
     strip.current?.querySelector(".cell.cur")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [p.current]);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(p.defaultOpen);
   // Only clips with at least one propagated frame have something to review.
   if (!p.cells.some((cell) => cell.kind !== "key")) return null;
 

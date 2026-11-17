@@ -140,8 +140,23 @@ export function FrameCanvas(props: Props) {
   }, [draft, width, height]);
 
   function onWheel(e: React.WheelEvent) {
+    // Trackpad: pinch arrives as a wheel event with ctrlKey (zoom); two fingers scroll in small, often fractional or
+    // sideways steps (pan). A mouse wheel sends whole vertical notches and keeps zooming, as before.
+    const pinch = e.ctrlKey;
+    const trackpadScroll = !pinch && (e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40);
+    if (trackpadScroll) {
+      const box = (e.currentTarget as Element).getBoundingClientRect(); // read now: React clears currentTarget later
+      const { deltaX, deltaY } = e;
+      setView((v) => {
+        const scale = Math.max(v.w / box.width, v.h / box.height); // image px per screen px (frame fitted inside)
+        const x = Math.max(0, Math.min(width - v.w, v.x + deltaX * scale));
+        const y = Math.max(0, Math.min(height - v.h, v.y + deltaY * scale));
+        return { ...v, x, y };
+      });
+      return;
+    }
     const p = toImage(e.clientX, e.clientY);
-    const factor = Math.exp(e.deltaY * 0.0015);
+    const factor = Math.exp(e.deltaY * (pinch ? 0.01 : 0.0015));
     setView((v) => {
       const w = Math.max(width / MAX_ZOOM, Math.min(width, v.w * factor));
       const h = (w / width) * height;
