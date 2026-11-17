@@ -1,6 +1,6 @@
 // Guided tour of the editor: one part of the real screen lit at a time, two lines of text, Next / Skip.
 // Shown the first time a project opens; again from Help → Tutorial or Settings → Advanced.
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../theme/Icon";
 
 interface Step {
@@ -26,6 +26,11 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
   const steps = STEPS.filter((s) => !s.target || document.querySelector(s.target)); // e.g. no review strip yet
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardH, setCardH] = useState(180);
+  useLayoutEffect(() => {
+    if (cardRef.current) setCardH(cardRef.current.offsetHeight);
+  });
   const step = steps[i];
 
   useLayoutEffect(() => {
@@ -51,15 +56,7 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
 
   const pad = 6;
   const card = { width: 340 };
-  let pos: React.CSSProperties = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
-  if (rect) {
-    const below = rect.bottom + 180 < window.innerHeight;
-    const left = Math.min(window.innerWidth - card.width - 16, Math.max(16, rect.left + rect.width / 2 - card.width / 2));
-    const big = rect.height > window.innerHeight * 0.6; // a tall panel: put the card beside it
-    pos = big
-      ? { left: rect.left > window.innerWidth / 2 ? rect.left - card.width - 20 : rect.right + 20, top: Math.max(16, rect.top + 40) }
-      : below ? { left, top: rect.bottom + pad + 12 } : { left, top: Math.max(16, rect.top - pad - 170) };
-  }
+  const pos = rect ? placeCard(rect, card.width, cardH, pad) : { left: (window.innerWidth - card.width) / 2, top: (window.innerHeight - cardH) / 2 };
 
   return (
     <div className="tour">
@@ -68,7 +65,7 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
       ) : (
         <div className="tour-dim" />
       )}
-      <div className="tour-card" style={{ ...pos, width: card.width }}>
+      <div className="tour-card" ref={cardRef} style={{ ...pos, width: card.width }}>
         <div className="tour-step num">{i + 1} / {steps.length}</div>
         <h3>{step.title}</h3>
         <p>{step.text}</p>
@@ -82,4 +79,27 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Where the text card goes: below, above, right or left of the lit part, the first that fits on screen; for a part as
+ * big as the screen (the frame), inside it near the top. Always clamped inside the window so Next stays reachable.
+ */
+export function placeCard(r: { left: number; top: number; right: number; bottom: number; width: number; height: number },
+  w: number, h: number, pad: number, view = { width: window.innerWidth, height: window.innerHeight }): { left: number; top: number } {
+  const m = 16; // margin from the window edges
+  const gap = pad + 12;
+  const centreX = r.left + r.width / 2 - w / 2;
+  const centreY = r.top + r.height / 2 - h / 2;
+  const options = [
+    { left: centreX, top: r.bottom + gap, fits: r.bottom + gap + h <= view.height - m },
+    { left: centreX, top: r.top - gap - h, fits: r.top - gap - h >= m },
+    { left: r.right + gap, top: centreY, fits: r.right + gap + w <= view.width - m },
+    { left: r.left - gap - w, top: centreY, fits: r.left - gap - w >= m },
+  ];
+  const pick = options.find((o) => o.fits) ?? { left: centreX, top: r.top + 40 }; // inside, near the top
+  return {
+    left: Math.min(view.width - w - m, Math.max(m, pick.left)),
+    top: Math.min(view.height - h - m, Math.max(m, pick.top)),
+  };
 }
