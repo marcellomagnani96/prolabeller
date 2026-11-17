@@ -120,6 +120,10 @@ installed app's settings). On macOS the development app is called **ProLabeller 
 `npm install` runs `scripts/dev-app-name.mjs`, which renames node_modules' `Electron.app` (rerun it by hand with
 `node scripts/dev-app-name.mjs` if the Dock still says Electron).
 
+The app's log (engine messages and app errors, with date and time; never images) is
+`~/Library/Logs/ProLabeller/prolabeller.log` (`…/ProLabeller Dev/` in development), opened from Help → Show Log
+Files. Past 5 MB it becomes `prolabeller.old.log`; two files at most.
+
 ### Style lab (M4, temporary)
 In development builds (`npx electron-vite dev`) a **Style lab** button (bottom right) opens a panel to try fonts,
 colours, icons, shapes and layouts live. The look lives in `app/src/renderer/src/theme/theme.ts`.

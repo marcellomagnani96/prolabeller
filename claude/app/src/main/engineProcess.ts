@@ -14,7 +14,14 @@ export function startEngine(
   proc.stdout?.setEncoding("utf8");
   proc.stdout?.on("data", (chunk: string) => client.feed(chunk));
   proc.stderr?.setEncoding("utf8");
-  proc.stderr?.on("data", (chunk: string) => (process.stderr.write(chunk), onStderr(chunk)));
+  proc.stderr?.on("data", (chunk: string) => {
+    onStderr(chunk); // first: the log must get the line even if the terminal cannot take it
+    try {
+      process.stderr.write(chunk);
+    } catch {
+      // a Finder-launched app may have no usable terminal
+    }
+  });
   proc.on("error", (err) => client.failAll(new Error(`cannot start engine (${l.command}): ${err.message}`)));
   proc.on("exit", (code) => {
     client.failAll(new Error(`engine exited with code ${code}`));

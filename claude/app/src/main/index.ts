@@ -1,9 +1,10 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BrowserWindow, app, dialog, ipcMain } from "electron";
+import { BrowserWindow, app, dialog, ipcMain, shell } from "electron";
 import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
+import { LogFile } from "./log";
 import { getThumb, loadSettings, rememberProject, removeMaster, setThumb, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
 import { buildMenu, setMenuKeys } from "./menu";
 import { runSmoke } from "./smoke";
@@ -111,6 +112,11 @@ function registerIpc(): void {
 if (process.env.PROLABELLER_USER_DATA) app.setPath("userData", process.env.PROLABELLER_USER_DATA);
 else if (!app.isPackaged) useDevUserData();
 
+app.setAppLogsPath(); // ~/Library/Logs/<app name>: ProLabeller, or ProLabeller Dev in development
+const log = new LogFile(app.getPath("logs"));
+log.write(`ProLabeller ${app.getVersion()} starting (${app.isPackaged ? "installed" : "development"}, macOS ${process.getSystemVersion()})`);
+process.on("uncaughtException", (e) => log.write(`[app] uncaught: ${e.stack ?? e.message}`));
+
 /**
  * The development app is "ProLabeller Dev", with its own settings folder, so trials never touch the installed app's
  * settings. The first time, it starts from a copy of the current ones (recent projects, label masters, look, keys).
@@ -130,10 +136,11 @@ function useDevUserData(): void {
 
 app.whenReady().then(() => {
   engine = startEngine((code) => {
+    log.write(`[app] engine exited with code ${code}`);
     if (code !== 0 && !quitting) {
       dialog.showErrorBox("ProLabeller engine stopped", `The Python engine exited (code ${code}). Please restart ProLabeller.`);
     }
-  }).client;
+  }, (text) => log.write(text)).client;
   registerIpc();
   // Development: show the app icon in the Dock (the packaged app gets it from the bundle).
   if (!app.isPackaged && process.platform === "darwin") app.dock?.setIcon(join(__dirname, "../../build/icon.png"));
@@ -146,7 +153,10 @@ app.whenReady().then(() => {
     credits: "By Marcello Magnani and Luca Zanuttini",
   });
   createWindow();
-  buildMenu(() => win);
+  buildMenu(() => win, {
+    showLogs: () => void shell.openPath(app.getPath("logs")),
+    showNotices: () => {}, // Task 4
+  });
   if (process.env.PROLABELLER_SMOKE_DIR && win) void runSmoke(win, process.env.PROLABELLER_SMOKE_DIR);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

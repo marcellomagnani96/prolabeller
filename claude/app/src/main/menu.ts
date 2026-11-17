@@ -5,16 +5,23 @@
 // menu is rebuilt with them; the accelerators written below are the defaults until then.
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
 
+export interface MenuActions {
+  showLogs: () => void;
+  showNotices: () => void;
+}
+
 let userKeys: Record<string, string> = {}; // command id -> accelerator chosen by the user ("" = no key)
 let windowOf: () => BrowserWindow | null = () => null;
+let actionsOf: MenuActions = { showLogs: () => {}, showNotices: () => {} };
 
 export function setMenuKeys(accelerators: Record<string, string>): void {
   userKeys = accelerators;
-  buildMenu(windowOf);
+  buildMenu(windowOf, actionsOf);
 }
 
-export function buildMenu(win: () => BrowserWindow | null): void {
+export function buildMenu(win: () => BrowserWindow | null, actions: MenuActions = actionsOf): void {
   windowOf = win;
+  actionsOf = actions;
   const send = (id: string) => () => win()?.webContents.send("menu:command", id);
   const item = (label: string, id: string, accelerator?: string, register = false): MenuItemConstructorOptions => {
     const key = !register && id in userKeys ? userKeys[id] || undefined : accelerator; // ⌘ shortcuts are fixed
@@ -120,6 +127,8 @@ export function buildMenu(win: () => BrowserWindow | null): void {
         item("Shortcuts", "shortcuts", "CmdOrCtrl+/"),
         item("Change Keys…", "settings-keyboard"),
         item("Tutorial", "tutorial"),
+        { type: "separator" },
+        { label: "Show Log Files", click: () => actions.showLogs() },
       ],
     },
   ];
