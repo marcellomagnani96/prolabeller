@@ -23,7 +23,7 @@ from concurrent.futures import Future
 from pathlib import Path
 
 from . import __version__
-from .labels import MasterError, apply_master, master_changes, read_master, write_master_template
+from .labels import MasterError, apply_master, master_changes, master_with_color, read_master, write_master_template, write_master_xlsx
 from .seed.grow import TOLERANCE_MAX, TOLERANCE_MIN, grow
 from .seed.masks import mask_to_polygons
 from .seed.plan import PlanError, Stretch, frame_count, longest, plan_from_frame, plan_interval, plan_promote
@@ -175,6 +175,13 @@ class Session:
 
     def import_master(self, path: str) -> dict:
         return read_master(Path(path))
+
+    def recolor_master(self, master: dict, approach: str, acronym: str, color: str) -> dict:
+        return master_with_color(master, approach, acronym, color)
+
+    def save_master_xlsx(self, master: dict, path: str) -> dict:
+        write_master_xlsx(master, Path(path))
+        return {"path": path}
 
     def write_master_template(self, path: str) -> dict:
         write_master_template(Path(path))
@@ -479,7 +486,7 @@ class Session:
 
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
-           "reload_project", "import_master", "write_master_template", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
+           "reload_project", "import_master", "write_master_template", "recolor_master", "save_master_xlsx", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
            "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow",
            "propagate_plan", "propagate_start", "propagate_progress", "propagate_cancel", "seed_retry",
            "propagate_apply", "propagate_undo", "set_review_state"}

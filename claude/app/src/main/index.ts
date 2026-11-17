@@ -3,7 +3,7 @@ import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
-import { getThumb, loadSettings, rememberProject, setThumb, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
+import { getThumb, loadSettings, rememberProject, removeMaster, setThumb, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
 import { buildMenu } from "./menu";
 import { runSmoke } from "./smoke";
 
@@ -95,7 +95,8 @@ function registerIpc(): void {
   ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.handle("settings:rememberToken", (_e, token: SecurityToken) => rememberToken(token));
   ipcMain.handle("settings:setAnnotator", (_e, initials: string) => setAnnotator(initials));
-  ipcMain.handle("settings:setMaster", (_e, master: Master) => setMaster(master));
+  ipcMain.handle("settings:setMaster", (_e, master: Master, origin?: string) => setMaster(master, origin));
+  ipcMain.handle("settings:removeMaster", (_e, version: string) => removeMaster(version));
   ipcMain.handle("settings:setKeymap", (_e, scope: string, keymap: Record<string, string>) => setKeymap(scope, keymap));
   ipcMain.handle("settings:setSamSize", (_e, size: string) => setSamSize(size));
   ipcMain.handle("settings:setPropagateN", (_e, n: number) => setPropagateN(n));

@@ -64,7 +64,7 @@ def test_auto_colours_are_stable_and_distinct(tmp_path):
 @pytest.mark.parametrize("rows,message", [
     ([("p", "FD", "A", "Dura", None, None), ("p", "FD", "B", "Dura", None, None)], "duplicate"),
     ([("p", "FD", "A", "", None, None)], "category"),
-    ([("p", "FD", "A", "Dura", "green", None)], "colour"),
+    ([("p", "FD", "A", "Dura", "greenish", None)], "colour"),
     ([("", "FD", "A", "Dura", None, None)], "approach"),
     ([("p", "FD", "A", "Dura", None, 12)], "key"),
     ([("p", "FD", "A", "Dura", None, "x")], "key"),
@@ -205,3 +205,29 @@ def test_template_opens_as_a_valid_master(tmp_path):
     write_master_template(p)
     m = read_master(p)
     assert m["approaches"] and all(t["acronym"] for ts in m["approaches"].values() for t in ts)
+
+
+# ---- human colours (M4) ---------------------------------------------------------------------
+from prolabeller.labels import COLOR_NAMES, master_with_color
+
+
+def test_colour_names_become_codes(tmp_path):
+    rows = [("pterional", "FD", "Frontal dura", "Dura", "Light blue", 1), ("pterional", "ON", "Optic nerve", "Nerves", "red", 2)]
+    m = read_master(write_template(tmp_path / "m.xlsx", rows))
+    fd, on = m["approaches"]["pterional"]
+    assert fd["color"] == COLOR_NAMES["light blue"] and on["color"] == COLOR_NAMES["red"]
+
+
+def test_unknown_colour_name_lists_the_names(tmp_path):
+    rows = [("pterional", "FD", "Frontal dura", "Dura", "fuchsia-ish", 1)]
+    with pytest.raises(MasterError, match="light blue"):
+        read_master(write_template(tmp_path / "m.xlsx", rows))
+
+
+def test_recolouring_makes_a_new_version_and_keeps_the_rest(tmp_path):
+    m = read_master(write_template(tmp_path / "m.xlsx", ROWS))
+    m2 = master_with_color(m, "pterional", "FD", "#123456")
+    assert m2["version"] != m["version"]
+    assert m2["approaches"]["pterional"][0]["color"] == "#123456"
+    assert m2["approaches"]["endoscopic"] == m["approaches"]["endoscopic"]
+    assert m["approaches"]["pterional"][0]["color"] == "#5db300"  # the original is not modified

@@ -39,6 +39,15 @@ PALETTE = [
 ]
 
 
+# Colour names accepted in the master's "color" column (besides #rrggbb codes).
+COLOR_NAMES = {
+    "red": "#e81123", "dark red": "#a4262c", "orange": "#ff8c00", "yellow": "#ffb900", "light green": "#bad80a",
+    "green": "#5db300", "dark green": "#107c10", "teal": "#00b294", "cyan": "#00b7eb", "light blue": "#4cc2ff",
+    "blue": "#0063b1", "dark blue": "#003e92", "purple": "#8764b8", "violet": "#b146c2", "pink": "#e3008c",
+    "magenta": "#ea005e", "brown": "#8e562e", "grey": "#7a7574", "gray": "#7a7574", "white": "#f2f2f2", "black": "#1f1f1f",
+}
+
+
 class MasterError(Exception):
     pass
 
@@ -112,8 +121,11 @@ def _parse_rows(rows: list, path: Path) -> dict:
             raise MasterError(f"row {i}: missing approach for {acronym}")
         if not category:
             raise MasterError(f"row {i}: missing category for {acronym}")
+        if color and color.strip().lower() in COLOR_NAMES:
+            color = COLOR_NAMES[color.strip().lower()]
         if color and not _HEX.match(color):
-            raise MasterError(f"row {i}: colour {color!r} must look like #5db300")
+            names = ", ".join(n for n in COLOR_NAMES if n != "gray")
+            raise MasterError(f"row {i}: colour {color!r} is not a colour name ({names}) nor a code like #5db300")
         key = None
         if key_text:
             try:
@@ -162,9 +174,21 @@ def write_master_xlsx(master: dict, path: Path) -> None:
     wb.save(path)
 
 
+def master_with_color(master: dict, approach: str, acronym: str, color: str) -> dict:
+    """A copy of the master with one label recoloured; the version changes with the content."""
+    if not _HEX.match(color):
+        raise MasterError(f"colour {color!r} must look like #5db300")
+    approaches = json.loads(json.dumps(master["approaches"]))
+    tag = next((t for t in approaches.get(approach, []) if t["acronym"] == acronym), None)
+    if tag is None:
+        raise MasterError(f"no label {acronym!r} in approach {approach!r}")
+    tag["color"] = color.lower()
+    return {**master, "approaches": approaches, "version": _version(approaches)}
+
+
 TEMPLATE_ROWS = [
     ("pterional", "FD", "Frontal dura", "Dura", "#5db300", 1),
-    ("pterional", "ON", "Optic nerve", "Nerves", "#00b7eb", 2),
+    ("pterional", "ON", "Optic nerve", "Nerves", "light blue", 2),
     ("pterional", "ICA", "Internal carotid artery", "Vessels", "", 3),
     ("pterional", "Su", "Suction", "Instruments", "", None),
 ]
@@ -174,7 +198,8 @@ def write_master_template(path: Path) -> None:
     """An example master to start from: the right columns and a few rows to replace."""
     approaches: dict[str, list[dict]] = {}
     for approach, acronym, name, category, color, key in TEMPLATE_ROWS:
-        approaches.setdefault(approach, []).append({"acronym": acronym, "name": name, "category": category, "color": color, "key": key})
+        approaches.setdefault(approach, []).append(
+            {"acronym": acronym, "name": name, "category": category, "color": COLOR_NAMES.get(color, color), "key": key})
     write_master_xlsx(_finish(approaches, "template", "label master template"), Path(path))
 
 

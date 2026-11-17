@@ -53,8 +53,11 @@ export function setAnnotator(initials: string): void {
   save(s);
 }
 
-export function setMaster(master: Master): void {
+export function setMaster(master: Master, origin = "imported"): void {
   const s = loadSettings();
+  const list = s.masters ?? (s.master ? [{ master: s.master, addedAt: null, origin: "imported" }] : []);
+  const known = list.find((m) => m.master.version === master.version);
+  s.masters = known ? list : [{ master, addedAt: new Date().toISOString(), origin }, ...list].slice(0, 30);
   s.master = master;
   save(s);
 }
@@ -90,4 +93,12 @@ export function setThumb(folder: string, jpegB64: string): void {
 export function getThumb(folder: string): string | null {
   const f = thumbFile(folder);
   return existsSync(f) ? readFileSync(f).toString("base64") : null;
+}
+
+/** Remove a master from the list (never the one in use). */
+export function removeMaster(version: string): void {
+  const s = loadSettings();
+  if (s.master?.version === version) return;
+  s.masters = (s.masters ?? []).filter((m) => m.master.version !== version);
+  save(s);
 }

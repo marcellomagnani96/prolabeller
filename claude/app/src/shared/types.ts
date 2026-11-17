@@ -142,7 +142,8 @@ export interface SettingsApi {
   rememberToken(token: SecurityToken): Promise<void>;
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
   setAnnotator(initials: string): Promise<void>;
-  setMaster(master: Master): Promise<void>;
+  setMaster(master: Master, origin?: string): Promise<void>; // makes it the one in use and keeps it in the list
+  removeMaster(version: string): Promise<void>;
   setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
   setSamSize(size: string): Promise<void>;
   setPropagateN(n: number): Promise<void>;
@@ -153,7 +154,8 @@ export interface AppSettings {
   tokens: SecurityToken[];
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
   annotator: string | null; // initials of the person using this computer
-  master: Master | null; // label master imported on this computer
+  master: Master | null; // the label master in use on this computer
+  masters?: StoredMaster[]; // every master imported or edited here, newest first (the one in use included)
   keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
   samSize?: string; // SAM size chosen on this computer ("auto" by default)
   propagateN?: number; // N frames for P / Shift+P (10 by default)
@@ -177,4 +179,11 @@ export interface RecentProject {
   clips?: number;
   labelled?: number;
   openedAt?: string; // ISO date
+}
+
+/** A label master kept in the "Uploaded label masters" list. */
+export interface StoredMaster {
+  master: Master;
+  addedAt: string | null; // ISO date (null: imported before the list existed)
+  origin: string; // "imported" or "edited in ProLabeller"
 }

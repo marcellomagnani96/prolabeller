@@ -24,7 +24,7 @@ export const EDITOR_STEPS: Step[] = [
 
 /** The Home screen: where projects start, and what the status line says. */
 export const HOME_STEPS: Step[] = [
-  { target: ".home-actions", title: "Start here", text: "New project builds a project from a folder of videos. Open project opens an existing VoTT project (its .vott file)." },
+  { target: ".home-actions", title: "Start here", text: "New project builds a project from a folder of videos. Open project opens an existing project (its .vott file)." },
   { target: ".home-actions .labels-btn", title: "The label master", text: "The list of structures you can label (acronym, full name, category, colour), one list per surgical approach. Import it once in Labels from an Excel or CSV file (JSON for scripts); a template is there. Its version is a code computed from the file: when the list changes, older projects offer to update." },
   { target: ".home-recent", title: "Recent projects", text: "Your last projects, with a preview and how many frames are labelled. Click one to open it." },
   { target: ".home-foot .sam-status", title: "AI assistance (SAM)", text: "SAM is the AI that draws a structure from a click and carries labels to the next frames (propagation). Green: ready, on the GPU (fast) or CPU (slower). Yellow: SAM is not installed, so the SAM tool and propagation are off; you can still label with Polygon and Lasso (manual) and Grow (semi-automatic)." },
