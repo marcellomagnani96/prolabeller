@@ -210,7 +210,12 @@ export function Settings({ onClose, annotator, onAnnotator, master }: Props) {
                 <Segmented value={prefs.styleLab ? "on" : "off"} options={[["off", "Hidden"], ["on", "Shown"]]}
                   onChange={(v) => set({ styleLab: v === "on" })} />
               </Row>
-              <Row label="Tutorial" hint="Guided tour of the editor">
+              <Row label="Welcome" hint="The first-launch window: initials, look, tour">
+                <button onClick={() => (set({ welcomeDone: false }), onClose(), command("home"))}>
+                  <Icon name="start" /> Show welcome again
+                </button>
+              </Row>
+              <Row label="Tutorial" hint="Guided tour of Home and the editor">
                 <button onClick={() => (set({ tutorialPending: true }), onClose(), command("tutorial"))}>
                   <Icon name="tutorial" /> Show tutorial again
                 </button>

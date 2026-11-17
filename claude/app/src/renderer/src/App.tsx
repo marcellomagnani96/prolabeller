@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { STATE_TAGGED, type Master, type ProjectSummary, type SecurityToken } from "../../shared/types";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
-import { Labels, Onboarding } from "./components/Labels";
+import { Labels } from "./components/Labels";
+import { Welcome } from "./components/Welcome";
 import { TokenNotice } from "./components/TokenNotice";
 import { call } from "./engine";
 import { Settings } from "./components/Settings";
 import { Shortcuts } from "./components/Shortcuts";
-import { Tutorial } from "./components/Tutorial";
+import { HOME_STEPS, Tutorial } from "./components/Tutorial";
 import { command, onMenu, usePrefs } from "./prefs";
 import { stepTextSize } from "./theme/theme";
 import { useTheme } from "./theme/ThemeContext";
@@ -20,7 +21,7 @@ export function App() {
   const [page, setPage] = useState<"home" | "labels">("home");
   const [panel, setPanel] = useState<"settings" | "shortcuts" | null>(null);
   const [tourReady, setTourReady] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [homeTour, setHomeTour] = useState(false);
   const { setTheme } = useTheme();
   const { prefs, setPrefs } = usePrefs();
 
@@ -44,10 +45,7 @@ export function App() {
         else if (id === "home") (setProject(null), setPage("home"));
         else if (id === "tutorial") {
           setPrefs((p) => ({ ...p, tutorialPending: true }));
-          if (!projectRef.current) {
-            setNotice("The tour starts when you open a project.");
-            window.setTimeout(() => setNotice(null), 4000);
-          }
+          if (!projectRef.current) (setPage("home"), setHomeTour(true)); // Home first; the editor part follows on opening a project
         } else if (id === "open-project" && projectRef.current) {
           setProject(null); // Home handles the dialog
           window.setTimeout(() => command("open-project"), 50);
@@ -99,26 +97,17 @@ export function App() {
   );
 
   if (annotator === undefined) return null;
-  if (annotator === null) {
-    return (
-      <Onboarding
-        onDone={async (initials) => {
-          await window.settings.setAnnotator(initials);
-          setAnnotator(initials);
-        }}
-      />
-    );
-  }
+  const welcome = annotator === null || !prefs.welcomeDone;
 
   return (
     <>
       {!project && <div className="drag-strip" />}
       {project ? (
-        <Editor project={project} setProject={setProject} master={master} annotator={annotator} onClose={() => setProject(null)} />
+        <Editor project={project} setProject={setProject} master={master} annotator={annotator ?? ""} onClose={() => setProject(null)} />
       ) : page === "labels" ? (
         <Labels master={master} onMaster={setMaster} onBack={() => setPage("home")} />
       ) : (
-        <Home master={master} annotator={annotator} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
+        <Home master={master} annotator={annotator ?? ""} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
       )}
       {token && <TokenNotice token={token} onClose={() => setToken(null)} />}
       {panel === "settings" && (
@@ -129,10 +118,18 @@ export function App() {
           }} />
       )}
       {panel === "shortcuts" && <Shortcuts onClose={() => setPanel(null)} />}
+      {welcome && !project && (
+        <Welcome initials={annotator} onDone={async (initials, tour) => {
+          await window.settings.setAnnotator(initials);
+          setAnnotator(initials);
+          setPrefs((p) => ({ ...p, welcomeDone: true, tutorialPending: tour }));
+          if (tour) window.setTimeout(() => setHomeTour(true), 250);
+        }} />
+      )}
+      {!project && homeTour && !welcome && !panel && page === "home" && <Tutorial steps={HOME_STEPS} onDone={() => setHomeTour(false)} />}
       {project && tourReady && prefs.tutorialPending && !panel && (
         <Tutorial onDone={() => setPrefs((p) => ({ ...p, tutorialPending: false }))} />
       )}
-      {notice && <div className="toast" onClick={() => setNotice(null)}>{notice}</div>}
     </>
   );
 }

@@ -74,12 +74,14 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
             <p className="home-tagline">Labelling software for AI training data</p>
           </div>
           <span className="spacer" />
-          <button className="ghost" onClick={() => command("tutorial")} title="Guided tour of the editor">
-            <Icon name="tutorial" /> Tutorial
-          </button>
-          <button className="ghost" onClick={() => command("settings")} title="Settings (⌘,)">
-            <Icon name="settings" /> Settings
-          </button>
+          <div className="home-tools">
+            <button className="ghost" onClick={() => command("tutorial")} title="Guided tour">
+              <Icon name="tutorial" /> Tutorial
+            </button>
+            <button className="ghost" onClick={() => command("settings")} title="Settings (⌘,)">
+              <Icon name="settings" /> Settings
+            </button>
+          </div>
         </header>
 
         <div className="home-actions">
@@ -110,11 +112,11 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
       </div>
 
       <footer className="home-foot">
-        <span><i className={`dot ${sam.tone}`} />{sam.text}</span>
+        <span className="sam-status"><i className={`dot ${sam.tone}`} />{sam.text}</span>
         <span>Labeller <b>{annotator}</b></span>
         <span>Label master <b>{master ? `${master.name} ${master.version}` : "not imported"}</b></span>
         <span className="spacer" />
-        <span>Version <b className="num">{version}</b></span>
+        <span className="version">Version <b className="num">{version}</b></span>
       </footer>
       {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>

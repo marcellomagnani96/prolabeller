@@ -12,6 +12,7 @@ export interface Prefs {
   styleLab: boolean; // show the Style lab button
   tutorialPending: boolean; // start the guided tour at the next editor view
   homePreviews: boolean; // a small frame of each recent project on Home (stored on this computer only)
+  welcomeDone: boolean; // the first-launch welcome (initials, look, tour) was completed
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -23,6 +24,7 @@ export const DEFAULT_PREFS: Prefs = {
   styleLab: import.meta.env.DEV,
   tutorialPending: true, // first launch
   homePreviews: true,
+  welcomeDone: false,
 };
 
 const KEY = "prolabeller.prefs";

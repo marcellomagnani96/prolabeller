@@ -170,31 +170,3 @@ export function MasterUpdateDialog({
 }
 
 /** First launch: who is labelling on this computer. */
-export function Onboarding({ onDone }: { onDone: (initials: string) => void }) {
-  const [initials, setInitials] = useState("");
-  const ok = /^[A-Za-z]{2,4}$/.test(initials.trim());
-  return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>Welcome to ProLabeller</h2>
-        <p>Your initials are stored with every region you draw (who labelled what) and in the time log.</p>
-        <label>
-          Initials
-          <input
-            autoFocus
-            value={initials}
-            maxLength={4}
-            placeholder="e.g. MM"
-            onChange={(e) => setInitials(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && ok && onDone(initials.trim().toUpperCase())}
-          />
-        </label>
-        <div className="modal-buttons">
-          <button className="primary" disabled={!ok} onClick={() => onDone(initials.trim().toUpperCase())}>
-            <Icon name="start" /> Start
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}

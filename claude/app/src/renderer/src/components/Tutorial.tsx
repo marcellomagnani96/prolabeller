@@ -9,7 +9,7 @@ interface Step {
   text: string;
 }
 
-const STEPS: Step[] = [
+export const EDITOR_STEPS: Step[] = [
   { target: null, title: "Welcome to ProLabeller", text: "A quick tour of the editor: eight short steps. You can reopen it any time from Help → Tutorial." },
   { target: ".project-card", title: "Your project", text: "Project name, your initials and the label set. Export writes the VoTT JSON; the VoTT token opens this project in VoTT." },
   { target: ".clips h3", title: "Clips", text: "The videos of this project. Click one to label it." },
@@ -22,8 +22,18 @@ const STEPS: Step[] = [
   { target: ".toolbar-right", title: "Help is always here", text: "Help lists every shortcut (⌘/). Settings (⌘,) change size, colours and defaults." },
 ];
 
-export function Tutorial({ onDone }: { onDone: () => void }) {
-  const steps = STEPS.filter((s) => !s.target || document.querySelector(s.target)); // e.g. no review strip yet
+/** The Home screen: where projects start, and what the status line says. */
+export const HOME_STEPS: Step[] = [
+  { target: ".home-actions", title: "Start here", text: "New project builds a project from a folder of videos. Open project opens an existing VoTT project (its .vott file). Labels manages the label master." },
+  { target: ".home-recent", title: "Recent projects", text: "Your last projects, with a preview and how many frames are labelled. Click one to open it." },
+  { target: ".home-foot .sam-status", title: "SAM", text: "Green: SAM is ready, on the GPU (fast) or the CPU (slower). Yellow: SAM is not installed; Grow and the manual tools still work." },
+  { target: ".home-foot .version", title: "Version", text: "The version of ProLabeller you are using. Mention it when you report a problem." },
+  { target: ".home-head .home-tools", title: "Settings and tutorial", text: "Settings (⌘,) change colours, text size and defaults. Tutorial shows this tour again." },
+  { target: null, title: "Next: the editor", text: "Open or create a project: the tour continues inside the editor." },
+];
+
+export function Tutorial({ onDone, steps: all = EDITOR_STEPS }: { onDone: () => void; steps?: Step[] }) {
+  const steps = all.filter((s) => !s.target || document.querySelector(s.target)); // e.g. no review strip yet
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
