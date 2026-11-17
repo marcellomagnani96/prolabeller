@@ -15,32 +15,32 @@ interface Props {
   busy: boolean;
 }
 
-/** Above the video: propagate from this frame (P / Shift+P) or over an interval ([ ] then the button). */
+/** One row: propagate from this frame (P / Shift+P) or over an interval ([ ] then the button). Keys are in the tooltips. */
 export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy }: Props) {
   const off = busy || fromReason !== null;
   const ready = interval.start !== null && interval.end !== null;
   return (
     <div className="prop-bar">
-      <span className="prop-label">From this frame</span>
-      <button disabled={off} onClick={onBack} title={fromReason ?? "Propagate back (⇧P)"}>
-        <Icon name="prop-back" /> Propagate back <kbd>⇧P</kbd>
+      <span className="prop-label">Propagate</span>
+      <button disabled={off} onClick={onBack} title={fromReason ?? "Propagate back from this frame (⇧P)"}>
+        <Icon name="prop-back" /> Back
       </button>
-      <button disabled={off} onClick={onForward} title={fromReason ?? "Propagate forward (P)"}>
-        <Icon name="prop-forward" /> Propagate forward <kbd>P</kbd>
+      <button disabled={off} onClick={onForward} title={fromReason ?? "Propagate forward from this frame (P)"}>
+        <Icon name="prop-forward" /> Forward
       </button>
-      <label className="muted">
+      <label className="prop-n" title="How many frames Back/Forward propagate">
         N <input type="number" min={1} max={100} value={nText} onChange={(e) => onNText(e.target.value)} onBlur={onNCommit} />
       </label>
       <span className="divider" />
       <span className="prop-label">Interval</span>
-      <button disabled={busy} onClick={onStart} className={interval.start !== null ? "selected" : ""}>
-        <Icon name="range-start" /> Start <kbd>[</kbd>
+      <button disabled={busy} onClick={onStart} className={interval.start !== null ? "selected" : ""} title="Mark this frame as the interval start ([)">
+        <Icon name="range-start" /> Start
       </button>
-      <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""}>
-        <Icon name="range-end" /> End <kbd>]</kbd>
+      <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""} title="Mark this frame as the interval end (])">
+        <Icon name="range-end" /> End
       </button>
-      <button className="primary" disabled={busy || !ready} onClick={onRange}>
-        <Icon name="prop-range" /> Propagate interval
+      <button className="primary" disabled={busy || !ready} onClick={onRange} title="Fill every frame between Start and End">
+        <Icon name="prop-range" /> Propagate
       </button>
     </div>
   );

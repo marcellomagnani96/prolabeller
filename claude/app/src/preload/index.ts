@@ -29,6 +29,7 @@ const look: LookApi = {
   platform: process.platform,
   setVibrancy: (on) => ipcRenderer.invoke("look:setVibrancy", on),
   setTitleBarHeight: (px) => ipcRenderer.invoke("look:setTitleBarHeight", px),
+  onFullscreen: (cb) => ipcRenderer.on("look:fullscreen", (_e, on: boolean) => cb(on)),
 };
 
 contextBridge.exposeInMainWorld("engine", engine);

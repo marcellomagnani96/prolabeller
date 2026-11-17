@@ -191,6 +191,13 @@ export function StyleLab() {
             <button className={theme.layoutTags === "right" ? "selected" : ""} onClick={() => set({ layoutTags: "right" })}>Right</button>
           </div>
         </div>
+        <div className="lab-row">
+          <span>Frame info row</span>
+          <div className="segmented">
+            <button className={theme.frameBar === "top" ? "selected" : ""} onClick={() => set({ frameBar: "top" })}>Under tools</button>
+            <button className={theme.frameBar === "bottom" ? "selected" : ""} onClick={() => set({ frameBar: "bottom" })}>Under video bar</button>
+          </div>
+        </div>
         <label className="check">
           <input type="checkbox" checked={theme.vibrancy} onChange={(e) => set({ vibrancy: e.target.checked })} />
           Translucent panels (macOS)

@@ -12,6 +12,7 @@ if (process.argv[2] === "--find") {
   for (const [p, s] of Object.entries(sets)) console.log(p, Object.keys(s.icons).filter((n) => n.includes(w)).slice(0, 40).join(" "));
   process.exit(0);
 }
+const custom = JSON.parse(readFileSync(new URL("../src/renderer/src/theme/custom-icons.json", import.meta.url)));
 const names = JSON.parse(readFileSync(new URL("../src/renderer/src/theme/icon-names.json", import.meta.url)));
 // family -> variants: [variant id, iconify prefix, suffix]
 const variants = {
@@ -30,6 +31,7 @@ for (const [fam, vs] of Object.entries(variants)) {
     for (const [meaning, perFam] of Object.entries(names)) {
       let data = null;
       for (const c of perFam[fam]) {
+        if (c.startsWith("custom:")) { const ci = custom[c.slice(7)]; data = { body: ci.body, width: ci.w, height: ci.h }; break; }
         data = getIconData(set, c + suffix) ?? (suffix === "-outline" ? null : null) ?? getIconData(set, c);
         if (data) break;
       }

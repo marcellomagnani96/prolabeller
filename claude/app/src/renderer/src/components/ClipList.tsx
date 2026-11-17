@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { STATE_TAGGED, type ProjectSummary } from "../../../shared/types";
 import { Icon } from "../theme/Icon";
 
@@ -6,6 +7,7 @@ interface Props {
   selected: string;
   onSelect: (videoId: string) => void;
   onRelink: (videoId: string) => void;
+  children?: ReactNode; // the project card, above the clips
 }
 
 function formatDuration(s: number | null): string {
@@ -14,9 +16,10 @@ function formatDuration(s: number | null): string {
   return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 }
 
-export function ClipList({ project, selected, onSelect, onRelink }: Props) {
+export function ClipList({ project, selected, onSelect, onRelink, children }: Props) {
   return (
     <aside className="clips">
+      {children}
       <h3>Clips</h3>
       {project.videos.map((v) => {
         const tagged = (project.frames[v.id] ?? []).filter((f) => f.state === STATE_TAGGED).length;

@@ -66,7 +66,7 @@ export function FrameCanvas(props: Props) {
     lassoRef.current = l;
     setLassoState(l);
   };
-  const [spaceDown, setSpaceDown] = useState(false);
+  const [shiftDown, setShiftDown] = useState(false); // Shift held: the pan cursor shows
 
   const colorOf = (name: string) => tags.find((t) => t.name === name)?.color ?? "#ffffff";
   const drawColor = activeTag ? colorOf(activeTag) : "#ffffff";
@@ -112,11 +112,7 @@ export function FrameCanvas(props: Props) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return;
-      if (e.code === "Space") {
-        setSpaceDown(true);
-        e.preventDefault();
-        return;
-      }
+      if (e.key === "Shift") setShiftDown(true); // Shift + drag pans the image
       if (e.key.toLowerCase() === "f" && !e.metaKey && !e.ctrlKey) {
         setView({ x: 0, y: 0, w: width, h: height });
         e.preventDefault();
@@ -132,7 +128,7 @@ export function FrameCanvas(props: Props) {
       e.stopImmediatePropagation();
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpaceDown(false);
+      if (e.key === "Shift") setShiftDown(false);
     };
     window.addEventListener("keydown", down, { capture: true });
     window.addEventListener("keyup", up, { capture: true });
@@ -157,7 +153,7 @@ export function FrameCanvas(props: Props) {
 
   function onMouseDown(e: React.MouseEvent) {
     props.onInput();
-    if (e.button === 1 || (e.button === 0 && spaceDown)) {
+    if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       setDrag({ kind: "pan", startClient: { x: e.clientX, y: e.clientY }, startView: view });
       return;
     }
@@ -292,7 +288,7 @@ export function FrameCanvas(props: Props) {
   const shown = showRegions ? regions : [];
   const livePoints = (r: Region) => (drag && "id" in drag && drag.id === r.id ? drag.points : r.points);
   const selected = shown.find((r) => r.id === selectedId) ?? null;
-  const cursorStyle = drag?.kind === "pan" || spaceDown ? "grab" : tool === "select" ? "default" : "crosshair";
+  const cursorStyle = drag?.kind === "pan" || shiftDown ? "grab" : tool === "select" ? "default" : "crosshair";
 
   return (
     <div className={`frame-view ${props.suspicious ? "suspicious" : ""}`} onWheel={onWheel}>

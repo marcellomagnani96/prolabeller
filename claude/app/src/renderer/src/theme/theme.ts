@@ -36,6 +36,7 @@ export interface Theme {
   vibrancy: boolean; // macOS translucent side panels
   layoutTools: "top" | "left";
   layoutTags: "right" | "left";
+  frameBar: "top" | "bottom"; // frame info row: under the tools, or under the video bar
 }
 
 const SYSTEM = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
@@ -106,6 +107,7 @@ export const DEFAULT_THEME: Theme = {
   vibrancy: false,
   layoutTools: "top",
   layoutTags: "right",
+  frameBar: "top",
 };
 
 const DENSITY: Record<Density, { padY: number; padX: number; gap: number; bar: number; side: number }> = {

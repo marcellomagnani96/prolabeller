@@ -27,6 +27,9 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  // Full screen hides the traffic lights: the renderer drops the space kept for them.
+  win.on("enter-full-screen", () => win?.webContents.send("look:fullscreen", true));
+  win.on("leave-full-screen", () => win?.webContents.send("look:fullscreen", false));
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else win.loadFile(join(__dirname, "../renderer/index.html"));
   win.on("closed", () => (win = null));

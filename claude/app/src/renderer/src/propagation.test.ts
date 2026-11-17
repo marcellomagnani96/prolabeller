@@ -53,12 +53,12 @@ describe("cells", () => {
 
 describe("banner", () => {
   it("names the state", () => {
-    expect(bannerLabel(frame(0, null), true)).toBe("KEY FRAME");
-    expect(bannerLabel(null, false)).toBe("UNLABELLED");
-    expect(bannerLabel(frame(1, rev("todo")), true)).toBe("PROPAGATED");
-    expect(bannerLabel(frame(1, rev("accepted")), true)).toBe("PROPAGATED · ACCEPTED");
-    expect(bannerLabel(frame(1, rev("corrected")), true)).toBe("PROPAGATED + CORRECTED");
-    expect(bannerLabel(frame(1, rev("rejected"), []), false)).toBe("PROPAGATED · REJECTED");
+    expect(bannerLabel(frame(0, null), true)).toBe("Key frame");
+    expect(bannerLabel(null, false)).toBe("Unlabelled");
+    expect(bannerLabel(frame(1, rev("todo")), true)).toBe("Propagated");
+    expect(bannerLabel(frame(1, rev("accepted")), true)).toBe("Propagated · accepted");
+    expect(bannerLabel(frame(1, rev("corrected")), true)).toBe("Propagated · corrected");
+    expect(bannerLabel(frame(1, rev("rejected"), []), false)).toBe("Propagated · rejected");
   });
 });
 

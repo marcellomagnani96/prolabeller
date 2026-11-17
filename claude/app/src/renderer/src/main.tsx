@@ -7,6 +7,7 @@ import { StyleLab } from "./theme/StyleLab";
 import { ThemeProvider } from "./theme/ThemeContext";
 
 if (window.look?.platform === "darwin") document.documentElement.classList.add("mac");
+window.look?.onFullscreen((on) => document.documentElement.classList.toggle("fullscreen", on));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

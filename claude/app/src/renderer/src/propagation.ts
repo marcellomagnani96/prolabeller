@@ -71,9 +71,9 @@ export function nextToReview(cells: Cell[], from: number, filter: Filter): numbe
 
 export function bannerLabel(f: FrameInfo | null, hasRegions: boolean): string {
   const r = f?.review;
-  if (!r) return hasRegions ? "KEY FRAME" : "UNLABELLED";
-  return { todo: "PROPAGATED", accepted: "PROPAGATED · ACCEPTED", corrected: "PROPAGATED + CORRECTED",
-    rejected: "PROPAGATED · REJECTED" }[r.state];
+  if (!r) return hasRegions ? "Key frame" : "Unlabelled";
+  return { todo: "Propagated", accepted: "Propagated · accepted", corrected: "Propagated · corrected",
+    rejected: "Propagated · rejected" }[r.state];
 }
 
 export type ReviewKeyAction = "accept" | "reject" | "delete-region" | "none";

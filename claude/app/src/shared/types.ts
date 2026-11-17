@@ -162,4 +162,5 @@ export interface LookApi {
   platform: string;
   setVibrancy(on: boolean): Promise<void>;
   setTitleBarHeight(px: number): Promise<void>;
+  onFullscreen(cb: (on: boolean) => void): void;
 }

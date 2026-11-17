@@ -39,7 +39,9 @@ import { TagPanel } from "./TagPanel";
 import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
 import { Icon } from "../theme/Icon";
+import { Shortcuts, TOOL_TIPS } from "./Shortcuts";
 import { useTheme } from "../theme/ThemeContext";
+import { onColor } from "../theme/theme";
 
 interface Props {
   project: ProjectSummary;
@@ -62,6 +64,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const [index, setIndex] = useState(0);
   const [showRegions, setShowRegions] = useState(true);
   const [tool, setTool] = useState<Tool>("select");
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [toolTip, setToolTip] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<{ key: string; regions: Region[] } | null>(null); // unsaved edit
@@ -170,7 +176,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     [keymaps, keyScope, defaults],
   );
 
-  const { frame, error } = useFrame(video?.exists ? videoId : null, t, total > 0);
+  const { frame, loadedKey, error } = useFrame(video?.exists ? videoId : null, t, total > 0);
 
   useEffect(() => setSelectedId(null), [frameKey]);
   // A region selected before SAM/Grow was chosen must not stay selected: nothing there can act on it, and it would
@@ -568,6 +574,41 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
 
   // ---- propagation (M3) ------------------------------------------------------------
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
+
+  // ---- playback (Space) --------------------------------------------------------------
+  // Step to the next frame once the current one is on screen, keeping the pace of fps × speed when decoding allows.
+  const lastStep = useRef(0);
+  useEffect(() => {
+    if (!playing) return;
+    if (index >= total - 1 || progress !== null) {
+      setPlaying(false);
+      return;
+    }
+    if (loadedKey !== `${videoId}@${t}`) return; // wait until this frame is shown
+    const period = 1000 / (fps * speed);
+    const wait = Math.max(0, period - (performance.now() - lastStep.current));
+    const id = window.setTimeout(() => {
+      lastStep.current = performance.now();
+      setIndex((i) => Math.min(total - 1, i + 1));
+    }, wait);
+    return () => window.clearTimeout(id);
+  }, [playing, loadedKey, index, total, videoId, t, fps, speed, progress]);
+  const togglePlay = useCallback(() => {
+    lastStep.current = performance.now();
+    setPlaying((p) => !p);
+  }, []);
+
+  // A short reminder of the chosen tool's gestures (the full list is in Shortcuts).
+  const firstTool = useRef(true);
+  useEffect(() => {
+    if (firstTool.current) {
+      firstTool.current = false;
+      return;
+    }
+    setToolTip(TOOL_TIPS[tool] ?? null);
+    const id = window.setTimeout(() => setToolTip(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [tool]);
   const fromReason = !video?.exists ? "Video not found" : samBlocked ? samBlocked
     : anchorHere ? null : "Go to one of your labelled frames to propagate from it";
   const tagsOf = (names: string[]) => project.tags.filter((tg) => names.includes(tg.name));
@@ -763,6 +804,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         if (action !== "none") e.preventDefault();
         return;
       }
+      if (e.code === "Space" && !mod) {
+        togglePlay();
+        e.preventDefault();
+        return;
+      }
+      if (mod && e.key === "/") {
+        setShowShortcuts(true);
+        e.preventDefault();
+        return;
+      }
+      if (["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(e.key)) setPlaying(false);
       if (mod && key === "z" && e.shiftKey) L.redo();
       else if (mod && key === "z") L.undo();
       else if (mod && key === "y") L.redo();
@@ -877,50 +929,79 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const nextUndo = history.current.nextUndo;
   const nextRedo = history.current.nextRedo;
 
+  const frameBar = (
+    <div className={`frame-banner ${regions.length ? "tagged" : ""}`}>
+      <span className={`badge ${review ? ({ todo: "prop", accepted: "acc", corrected: "cor", rejected: "rej" } as const)[review.state] : regions.length ? "key" : ""}`}>
+        {bannerLabel(current, regions.length > 0)}
+      </span>
+      <span>
+        Frame <span className="num">{total ? index + 1 : 0} / {total}</span>
+      </span>
+      <span>t = <span className="num">{t.toFixed(2)}</span> s</span>
+      <span><span className="num">{regions.length}</span> {regions.length === 1 ? "region" : "regions"}</span>
+      <span className="spacer" />
+      {overlay && <span className="saving">saving…</span>}
+      <span className="muted">Active label</span>
+      {activeTag ? (
+        <span className="active-tag" style={{ background: activeColor, color: activeColor ? onColor(activeColor) : undefined }}>
+          {activeTag}
+        </span>
+      ) : (
+        <span className="active-tag none">No active label · press 1–9</span>
+      )}
+    </div>
+  );
+
   return (
     <div className={`editor tools-${theme.layoutTools} tags-${theme.layoutTags}`}>
       <header className="toolbar">
-        <button onClick={onClose} title="Back to home">
-          <Icon name="home" /> Home
-        </button>
-        <span className="project-name">{project.name}</span>
-        {project.approach && <span className="chip">{project.approach}</span>}
-        <span className="divider" />
-        {theme.layoutTools === "top" && tools}
-        {seedStatus?.state === "error" && (
-          <button onClick={() => void retrySam()} title={seedStatus.error ?? ""}>
-            <Icon name="retry" /> Retry SAM
+        <div className="toolbar-left">
+          <button className="small" onClick={onClose} title="Back to home">
+            <Icon name="home" /> Home
           </button>
-        )}
-        <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame (C; Shift+C: only the active tag)">
-          <Icon name="copy-forward" /> Copy
-        </button>
-        <span className="divider" />
-        <button disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
-          <Icon name="undo" /> Undo
-        </button>
-        <button disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
-          <Icon name="redo" /> Redo
-        </button>
-        <span className="spacer" />
-        <span className="annotator" title="Initials recorded with your regions">
-          {annotator}
-        </span>
-        {token && (
-          <button onClick={() => setShowToken(true)} title="Security token needed to open this project in VoTT">
-            <Icon name="token" /> VoTT token
+        </div>
+        <div className="toolbar-center">{theme.layoutTools === "top" && tools}</div>
+        <div className="toolbar-right">
+          {seedStatus?.state === "error" && (
+            <button onClick={() => void retrySam()} title={seedStatus.error ?? ""}>
+              <Icon name="retry" /> Retry SAM
+            </button>
+          )}
+          <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame onto this one (C; ⇧C: only the active label)">
+            <Icon name="copy-forward" /> Copy
           </button>
-        )}
-        <button onClick={() => setShowRegions((s) => !s)} title="Show/hide labels (H)">
-          <Icon name={showRegions ? "hide" : "show"} /> {showRegions ? "Hide labels" : "Show labels"}
-        </button>
-        <button className="primary" disabled={exporting} onClick={exportClick} title="VoTT JSON export, only labelled frames">
-          <Icon name="export" /> {exporting ? "Exporting…" : "Export"}
-        </button>
+          <button disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
+            <Icon name="undo" /> Undo
+          </button>
+          <button disabled={!nextRedo} onClick={redo} title={nextRedo ? `Redo: ${nextRedo.label} (⇧⌘Z)` : "Redo (⇧⌘Z)"}>
+            <Icon name="redo" /> Redo
+          </button>
+          <button onClick={() => setShowShortcuts(true)} title="All shortcuts (⌘/)">
+            <Icon name="help" /> Help
+          </button>
+        </div>
       </header>
 
       {theme.layoutTools === "left" && tools}
-      <ClipList project={project} selected={videoId} onSelect={(id) => (setVideoId(id), setIndex(0))} onRelink={relink} />
+      <ClipList project={project} selected={videoId} onSelect={(id) => (setVideoId(id), setIndex(0), setPlaying(false))} onRelink={relink}>
+        <div className="project-card">
+          <div className="project-title" title={project.folder}>{project.name}</div>
+          <div className="project-row" title="Initials recorded with your regions">
+            <span className="muted">Labeller</span> <span className="annotator">{annotator}</span>
+          </div>
+          <div className="project-row" title="Set of labels (approach) used by this project">
+            <span className="muted">Label set</span> <span className="chip">{project.approach ?? "none"}</span>
+          </div>
+          {token && (
+            <button onClick={() => setShowToken(true)} title="Security token needed to open this project in VoTT">
+              <Icon name="token" /> VoTT token
+            </button>
+          )}
+          <button className="primary" disabled={exporting} onClick={exportClick} title="VoTT JSON export, only labelled frames">
+            <Icon name="export" /> {exporting ? "Exporting…" : "Export"}
+          </button>
+        </div>
+      </ClipList>
 
       <main className="stage">
         {conflict && (
@@ -931,25 +1012,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
             </button>
           </div>
         )}
-        <div className={`frame-banner ${regions.length ? "tagged" : ""}`}>
-          <span className={`badge ${review ? ({ todo: "prop", accepted: "acc", corrected: "cor", rejected: "rej" } as const)[review.state] : regions.length ? "key" : ""}`}>
-            {bannerLabel(current, regions.length > 0)}
-          </span>
-          <span>
-            Frame <span className="num">{total ? index + 1 : 0} / {total}</span>
-          </span>
-          <span>t = <span className="num">{t}</span> s</span>
-          <span><span className="num">{regions.length}</span> regions</span>
-          <span className="spacer" />
-          {overlay && <span className="saving">saving…</span>}
-          {activeTag ? (
-            <span className="active-tag" style={{ borderColor: activeColor }}>
-              <span className="swatch" style={{ background: activeColor }} /> {activeTag}
-            </span>
-          ) : (
-            <span className="muted">no active tag</span>
-          )}
-        </div>
+        {theme.frameBar === "top" && frameBar}
         <PropagationBar nText={nText} onNText={setNText} onNCommit={commitN}
           fromReason={fromReason} onForward={() => propagateFrom(1)} onBack={() => propagateFrom(-1)}
           interval={interval} onStart={() => markInterval("start")} onEnd={() => markInterval("end")}
@@ -990,8 +1053,6 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
                 ))}
               </select>
             )}
-            <span className="spacer" />
-            <span className="muted">Enter confirm · Esc cancel · Backspace undo last</span>
           </div>
         )}
         {!video?.exists ? (
@@ -1023,28 +1084,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           />
         )}
         {review?.state === "todo" && review.suspicious && <div className="sus-flag"><Icon name="warning" /> Suspicious: {review.suspicious}</div>}
-        {hint && <div className="hint-bubble">{hint}</div>}
+        {(hint ?? toolTip) && <div className="hint-bubble">{hint ?? toolTip}</div>}
         {error && <div className="error floating">{error}</div>}
-        <Timeline total={total} index={index} tagged={taggedIndexes} onSeek={go}
+        <Timeline total={total} index={index} fps={fps} tagged={taggedIndexes} onSeek={(i) => (setPlaying(false), go(i))}
+          playing={playing} onPlay={togglePlay} speed={speed} onSpeed={setSpeed}
           range={interval.start !== null && interval.end !== null ? [interval.start, interval.end]
             : interval.start !== null ? [interval.start, interval.start] : interval.end !== null ? [interval.end, interval.end] : null} />
+        {theme.frameBar === "bottom" && frameBar}
         <ReviewStrip cells={cells} current={index} filter={filter} onFilter={setFilter} onSeek={go}
           onAccept={() => void review_("accepted")} onReject={() => void review_("rejected")} onPromote={promote}
           canAccept={review?.state === "todo"} canReject={review?.state === "todo"}
           canPromote={!!review && regions.length > 0 && progress === null} />
-        <div className="shortcuts">
-          {tool === "polygon"
-            ? "Polygon: click vertices · click the first vertex or Enter to close · Backspace removes last · Esc cancels"
-            : tool === "sam"
-              ? "SAM: click = part of it · ⌥+click = not part of it · drag = box · Enter confirms with the active label"
-              : tool === "grow"
-                ? "Grow: click inside the structure · Tolerance slider widens/narrows · Enter confirms"
-                : tool === "lasso"
-                  ? "Lasso: hold the mouse and draw the outline, release to close"
-                  : "Select: click a region · drag vertices · drag the small dots to add one · Alt+click deletes a vertex · Delete removes the region"}
-          {"  ·  ←/→ frame · Shift+←/→ labelled · C copy · 1–9 tag · wheel zoom · Space+drag pan · F fit · ⌘Z undo"}
-          {" · P/⇧P propagate · [ ] interval · Enter accept · Del reject"}
-        </div>
       </main>
 
       <TagPanel
@@ -1058,8 +1108,14 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         onPick={pickTag}
         onAdd={addTag}
         onAssignKey={assignTagKey}
+        extra={
+          <button className="small ghost" onClick={() => setShowRegions((x) => !x)} title="Show/hide labels on the video (H)">
+            <Icon name={showRegions ? "hide" : "show"} /> {showRegions ? "Hide" : "Show"}
+          </button>
+        }
       />
 
+      {showShortcuts && <Shortcuts onClose={() => setShowShortcuts(false)} />}
       {master && !project.approach && !approachAsked && (
         <ApproachDialog master={master} onChoose={chooseApproach} onSkip={() => setApproachAsked(true)} />
       )}
