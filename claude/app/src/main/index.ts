@@ -115,7 +115,11 @@ else if (!app.isPackaged) useDevUserData();
 app.setAppLogsPath(); // ~/Library/Logs/<app name>: ProLabeller, or ProLabeller Dev in development
 const log = new LogFile(app.getPath("logs"));
 log.write(`ProLabeller ${app.getVersion()} starting (${app.isPackaged ? "installed" : "development"}, macOS ${process.getSystemVersion()})`);
-process.on("uncaughtException", (e) => log.write(`[app] uncaught: ${e.stack ?? e.message}`));
+process.on("uncaughtException", (e) => {
+  log.write(`[app] uncaught: ${e.stack ?? e.message}`);
+  if (app.isReady()) dialog.showErrorBox("ProLabeller error", "Something went wrong. Help → Show Log Files has the details; please send prolabeller.log.");
+});
+process.on("unhandledRejection", (reason) => log.write(`[app] unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`));
 
 /**
  * The development app is "ProLabeller Dev", with its own settings folder, so trials never touch the installed app's
@@ -152,11 +156,11 @@ function showNotices(): void {
 
 app.whenReady().then(() => {
   engine = startEngine((code) => {
-    log.write(`[app] engine exited with code ${code}`);
     if (code !== 0 && !quitting) {
       dialog.showErrorBox("ProLabeller engine stopped", `The Python engine exited (code ${code}). Please restart ProLabeller.`);
     }
-  }, (text) => log.write(text)).client;
+  }, (text) => log.write(text), (message) =>
+    dialog.showErrorBox("ProLabeller engine could not start", `${message}\n\nHelp → Show Log Files has the details.`)).client;
   registerIpc();
   // Development: show the app icon in the Dock (the packaged app gets it from the bundle).
   if (!app.isPackaged && process.platform === "darwin") app.dock?.setIcon(join(__dirname, "../../build/icon.png"));
