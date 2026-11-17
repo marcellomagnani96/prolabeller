@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeCard } from "./Tutorial";
+import { fillKeys, placeCard } from "./Tutorial";
 
 const view = { width: 1440, height: 900 };
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height });
@@ -17,5 +17,12 @@ describe("tutorial card placement", () => {
   it("goes beside a tall side panel", () => {
     const p = placeCard(rect(1220, 44, 220, 856), 340, 180, 6, view);
     expect(p.left + 340).toBeLessThanOrEqual(1220);
+  });
+});
+
+describe("tutorial text", () => {
+  it("shows the user's keys, side by side, and nothing for a command without a key", () => {
+    const keyOf = (id: string) => ({ prev: "←", next: "→", play: "Space" } as Record<string, string>)[id] ?? "";
+    expect(fillKeys("Play{play}, frames{prev}{next}, interval{propagate-interval}.", keyOf)).toBe("Play (Space), frames (← →), interval.");
   });
 });

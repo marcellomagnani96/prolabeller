@@ -40,7 +40,8 @@ import { Timeline } from "./Timeline";
 import { TokenNotice } from "./TokenNotice";
 import { Icon } from "../theme/Icon";
 import { TOOL_TIPS } from "./Shortcuts";
-import { command, onMenu, usePrefs } from "../prefs";
+import { command, onMenu, useCommandKeys, usePrefs, withKey } from "../prefs";
+import { commandFor, comboOf } from "../commandKeys";
 import { useTheme } from "../theme/ThemeContext";
 import { onColor } from "../theme/theme";
 
@@ -62,6 +63,7 @@ const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "
 export function Editor({ project, setProject, master, annotator, onClose }: Props) {
   const { theme } = useTheme();
   const { prefs } = usePrefs();
+  const { keys, keyOf } = useCommandKeys();
   const [videoId, setVideoId] = useState<string>(project.videos[0]?.id ?? "");
   const [index, setIndex] = useState(0);
   const [showRegions, setShowRegions] = useState(true);
@@ -765,13 +767,13 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   const latest = useRef({
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
     tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
-    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review },
+    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review }, keys,
     intervalSet: interval.start !== null || interval.end !== null, clearInterval: () => setInterval_({ start: null, end: null }),
   });
   latest.current = {
     go, index, total, fps, taggedIndexes, hotkeys, undo, redo, copyForward, deleteSelected, pickTag,
     tool, seedActive, seedPending, commitSeed, resetSeed, undoSeedInput, samBlocked,
-    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review },
+    propagateFrom, markInterval, review_, reviewKeyCtx: { tool, seedPending, selectedId, review }, keys,
     intervalSet: interval.start !== null || interval.end !== null, clearInterval: () => setInterval_({ start: null, end: null }),
   };
 
@@ -788,8 +790,6 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       if (target.closest("input, textarea, select")) return;
       const L = latest.current;
       const mod = e.metaKey || e.ctrlKey;
-      const key = e.key.toLowerCase();
-      let handled = true;
       if (!mod && L.seedActive && L.seedPending) {
         if (e.key === "Enter") {
           L.commitSeed();
@@ -802,69 +802,51 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           return;
         }
       }
-      if (!mod && (e.key === "Enter" || e.key === "Delete" || e.key === "Backspace")) {
-        // a propagated frame still to review: Enter accepts it, Delete/Backspace (no region selected) rejects it
-        const a = reviewKey(e.key, L.reviewKeyCtx);
+      // the command of this key, with the keys chosen in Settings → Keyboard
+      const cmd = commandFor(L.keys, comboOf(e));
+      const isDelete = !mod && (e.key === "Delete" || e.key === "Backspace");
+      if (cmd === "accept" || cmd === "reject" || isDelete) {
+        // a propagated frame still to review: the Accept key accepts it, the Reject key rejects it
+        // (Delete on a region selected with Select deletes the region instead)
+        const a = reviewKey(cmd, isDelete, L.reviewKeyCtx);
         if (a === "accept" || a === "reject") {
           e.preventDefault(); // a focused button must not be clicked again by the same key
           if (!e.repeat) void L.review_(a === "accept" ? "accepted" : "rejected"); // holding the key never reviews a run of frames
           return;
         }
-        // "delete-region" and "none" go on to the M1/M2 handling below
+        if (isDelete) {
+          // SAM/Grow: take back the last input, and with none left do nothing; a region is deleted only with Select.
+          const action = deleteKeyAction(L.tool, L.seedPending);
+          if (action === "undo-seed-input") L.undoSeedInput();
+          else if (action === "delete-region") L.deleteSelected();
+          if (action !== "none") e.preventDefault();
+        }
+        return; // Accept/Reject on a frame that is not to review: nothing
       }
-      if (!mod && (e.key === "Backspace" || e.key === "Delete")) {
-        // SAM/Grow: take back the last input, and with none left do nothing; a region is deleted only with Select.
-        const action = deleteKeyAction(L.tool, L.seedPending);
-        if (action === "undo-seed-input") L.undoSeedInput();
-        else if (action === "delete-region") L.deleteSelected();
-        if (action !== "none") e.preventDefault();
-        return;
-      }
-      if (e.code === "Space" && !mod) {
-        togglePlay();
+      if (mod) {
+        const key = e.key.toLowerCase();
+        if (e.key === "/") command("shortcuts");
+        else if (key === "z" && e.shiftKey) L.redo();
+        else if (key === "z") L.undo();
+        else if (key === "y") L.redo();
+        else return; // the menu's own shortcuts (⌘O, ⌘E…)
         e.preventDefault();
         return;
       }
-      if (mod && e.key === "/") {
-        command("shortcuts");
+      if (e.key === "Escape") {
+        if (L.intervalSet) L.clearInterval();
+        else setSelectedId(null);
         e.preventDefault();
         return;
       }
-      if (["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(e.key)) setPlaying(false);
-      if (mod && key === "z" && e.shiftKey) L.redo();
-      else if (mod && key === "z") L.undo();
-      else if (mod && key === "y") L.redo();
-      else if (mod) handled = false;
-      else if (e.key === "ArrowRight" && e.shiftKey) {
-        const n = neighbourTagged(L.taggedIndexes, L.index, +1);
-        if (n !== null) L.go(n);
-      } else if (e.key === "ArrowLeft" && e.shiftKey) {
-        const n = neighbourTagged(L.taggedIndexes, L.index, -1);
-        if (n !== null) L.go(n);
-      } else if (e.key === "ArrowRight") L.go(L.index + 1);
-      else if (e.key === "ArrowLeft") L.go(L.index - 1);
-      else if (e.key === "PageDown") L.go(L.index + L.fps);
-      else if (e.key === "PageUp") L.go(L.index - L.fps);
-      else if (e.key === "Home") L.go(0);
-      else if (e.key === "End") L.go(L.total - 1);
-      else if (key === "s") setTool("select");
-      else if (key === "d") setTool("polygon");
-      else if (e.key === "Escape" && L.intervalSet) L.clearInterval();
-      else if (key === "p") L.propagateFrom(e.shiftKey ? -1 : 1);
-      else if (e.key === "[") L.markInterval("start");
-      else if (e.key === "]") L.markInterval("end");
-      else if (key === "l") setTool("lasso");
-      else if (key === "a") {
-        if (L.samBlocked) setHint(`${L.samBlocked} — Grow (G) still works.`);
-        else setTool("sam");
-      } else if (key === "g") setTool("grow");
-      else if (key === "c") L.copyForward(e.shiftKey);
-      else if (key === "h") setShowRegions((s) => !s);
-      else if (e.key === "Escape") setSelectedId(null);
-      else if (e.key === "/") searchRef.current?.focus();
-      else if (/^[1-9]$/.test(e.key) && L.hotkeys[Number(e.key) - 1]) L.pickTag(L.hotkeys[Number(e.key) - 1]);
-      else handled = false;
-      if (handled) e.preventDefault();
+      if (/^[1-9]$/.test(e.key)) {
+        const tag = L.hotkeys[Number(e.key) - 1];
+        if (tag) (L.pickTag(tag), e.preventDefault());
+        return;
+      }
+      if (!cmd) return;
+      e.preventDefault();
+      command(cmd); // the same path as the menu and the buttons
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -882,17 +864,19 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       undo: L.undo, redo: L.redo, "copy-forward": () => L.copyForward(false), "copy-forward-active": () => L.copyForward(true),
       delete: L.deleteSelected, play: togglePlay,
       next: () => (setPlaying(false), L.go(L.index + 1)), prev: () => (setPlaying(false), L.go(L.index - 1)),
+      "second-forward": () => (setPlaying(false), L.go(L.index + L.fps)), "second-back": () => (setPlaying(false), L.go(L.index - L.fps)),
+      first: () => (setPlaying(false), L.go(0)), last: () => (setPlaying(false), L.go(L.total - 1)),
+      "search-label": () => searchRef.current?.focus(),
       "next-labelled": () => (setPlaying(false), neighbour(1)), "prev-labelled": () => (setPlaying(false), neighbour(-1)),
       "propagate-forward": () => L.propagateFrom(1), "propagate-back": () => L.propagateFrom(-1),
       "interval-start": () => L.markInterval("start"), "interval-end": () => L.markInterval("end"),
       "propagate-interval": propagateInterval, promote,
       accept: () => void L.review_("accepted"), reject: () => void L.review_("rejected"),
       "toggle-labels": () => setShowRegions((x) => !x),
-      fit: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "f" })),
       export: exportClick, token: () => token && setShowToken(true),
       "tool:select": () => setTool("select"), "tool:polygon": () => setTool("polygon"), "tool:lasso": () => setTool("lasso"),
       "tool:grow": () => setTool("grow"),
-      "tool:sam": () => (L.samBlocked ? setHint(`${L.samBlocked} — Grow (G) still works.`) : setTool("sam")),
+      "tool:sam": () => (L.samBlocked ? setHint(`${L.samBlocked} — ${withKey("Grow", keyOf("tool:grow"))} still works.`) : setTool("sam")),
     };
     if (actions[id]) actions[id]();
     else if (id.startsWith("propagate-n:")) {
@@ -956,17 +940,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     <div className={theme.layoutTools === "top" ? "segmented" : "tool-rail"}>
       {(
         [
-          ["select", "Select", "S", "select"],
-          ["polygon", "Polygon", "D", "polygon"],
-          ["lasso", "Lasso", "L", "lasso"],
-          ["sam", "SAM", "A", "sam"],
-          ["grow", "Grow", "G", "grow"],
+          ["select", "Select", "select"],
+          ["polygon", "Polygon", "polygon"],
+          ["lasso", "Lasso", "lasso"],
+          ["sam", "SAM", "sam"],
+          ["grow", "Grow", "grow"],
         ] as const
-      ).map(([k, label, keyName, icon]) => {
+      ).map(([k, label, icon]) => {
         const off = k === "sam" && samBlocked !== null;
         return (
           <button key={k} className={tool === k ? "selected" : ""} disabled={off} onClick={() => setTool(k)}
-            title={off ? samBlocked : `${label} (${keyName})`}>
+            title={off ? samBlocked : withKey(label, keyOf(`tool:${k}`))}>
             <Icon name={icon} /> {label}
           </button>
         );
@@ -1019,7 +1003,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
               <Icon name="retry" /> Retry SAM
             </button>
           )}
-          <button onClick={() => copyForward(false)} title="Copy the regions of the last labelled frame onto this one (C; ⇧C: only the active label)">
+          <button onClick={() => copyForward(false)} title={`Copy the regions of the last labelled frame onto this one${keyOf("copy-forward") ? ` (${keyOf("copy-forward")})` : ""}${keyOf("copy-forward-active") ? `; ${keyOf("copy-forward-active")}: only the active label` : ""}`}>
             <Icon name="copy-forward" /> Copy
           </button>
           <button disabled={!nextUndo} onClick={undo} title={nextUndo ? `Undo: ${nextUndo.label} (⌘Z)` : "Undo (⌘Z)"}>
@@ -1161,7 +1145,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         onAdd={addTag}
         onAssignKey={assignTagKey}
         extra={
-          <button className="small ghost" onClick={() => setShowRegions((x) => !x)} title="Show/hide labels on the video (H)">
+          <button className="small ghost" onClick={() => setShowRegions((x) => !x)} title={withKey("Show/hide labels on the video", keyOf("toggle-labels"))}>
             <Icon name={showRegions ? "hide" : "show"} /> {showRegions ? "Hide" : "Show"}
           </button>
         }

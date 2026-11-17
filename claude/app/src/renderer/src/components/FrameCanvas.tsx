@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onMenu } from "../prefs";
 import type { FrameImage, Point, Region, Tag } from "../../../shared/types";
 import { clampPoint, dist, midpoints, nearestVertex, pointInPolygon, regionAt, simplifyClosed } from "../geometry";
 import { BOX_MIN_DRAG_PX, normBox, type SeedInput } from "../seed";
@@ -108,17 +109,14 @@ export function FrameCanvas(props: Props) {
     setDraft([]);
   }
 
+  // Fit the frame: the Fit command (its key, the View menu).
+  useEffect(() => onMenu((id) => id === "fit" && setView({ x: 0, y: 0, w: width, h: height })), [width, height]);
+
   // Keys that only make sense while drawing; captured before the editor's shortcuts.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return;
       if (e.key === "Shift") setShiftDown(true); // Shift + drag pans the image
-      if (e.key.toLowerCase() === "f" && !e.metaKey && !e.ctrlKey) {
-        setView({ x: 0, y: 0, w: width, h: height });
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
       if (draft.length === 0) return;
       if (e.key === "Enter") finishPolygon(draft);
       else if (e.key === "Backspace" || e.key === "Delete") setDraft((d) => d.slice(0, -1));

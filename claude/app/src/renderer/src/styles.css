@@ -412,3 +412,15 @@ button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: tr
 .swatch-pick input[type="color"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
 .swatch-pick input:disabled { cursor: default; }
 .swatch-pick:hover .swatch { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* Settings → Keyboard: one row per command, click the key to change it */
+.key-settings section { margin-top: 14px; }
+.key-settings h4 { margin: 0 0 4px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.key-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); min-height: 34px; }
+.key-row.recording { background: color-mix(in srgb, var(--accent) 12%, transparent); margin: 0 -8px; padding: 4px 8px; border-radius: var(--radius); }
+.key-btn kbd { margin-left: 2px; }
+.key-btn.custom { border-color: var(--accent); }
+.key-wait { color: var(--accent); font-weight: 600; }
+.key-note { margin: 8px 0 0; padding: 6px 10px; border-radius: var(--radius); background: var(--panel-2); }
+.key-note.warn { color: var(--warn, #e0b44c); }
+.key-reset { margin-top: 16px; }

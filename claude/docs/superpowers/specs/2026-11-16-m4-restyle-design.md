@@ -70,3 +70,12 @@ L'utente ha trovato l'editor troppo pieno di bottoni e icone. Nuova disposizione
 | Style lab | Resta nel codice; si riattiva da Settings → Advanced anche nell'app installata. |
 | Tutorial | Visita guidata sull'app vera (~8 passi: riquadro illuminato + 2 righe + Next/Skip). Al primo avvio; si riapre da Help → Tutorial e da Settings. |
 | Carattere predefinito | Carattere di sistema (SF Pro sul Mac). |
+
+## Tasti modificabili (2026-11-17)
+Settings → Keyboard elenca tutti i comandi dell'editor con il loro tasto: si clicca il tasto, si preme quello nuovo
+(Esc annulla), oppure "No key" / "Default"; "Restore all default keys" rimette tutto com'era. Lo stesso elenco
+(`claude/app/src/renderer/src/commandKeys.ts`) guida tastiera, menu nativo, suggerimenti dei bottoni, tutorial e
+pannello Shortcuts, quindi un tasto cambiato si vede ovunque. Regole: un tasto può avere ⇧; le combinazioni con ⌘
+restano al menu; 1–9 alle etichette; Esc e Tab fissi; Enter e Delete possono stare solo su Accept e Reject (servono
+anche a confermare i contorni e a togliere punti e regioni). Se il tasto scelto era già di un altro comando, passa al
+nuovo e l'altro resta senza tasto (lo dice un messaggio). I tasti sono salvati su questo computer.

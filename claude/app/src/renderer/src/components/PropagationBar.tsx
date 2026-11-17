@@ -1,4 +1,5 @@
 import type { Interval } from "../propagation";
+import { useCommandKeys, withKey } from "../prefs";
 import { Icon } from "../theme/Icon";
 
 interface Props {
@@ -18,15 +19,16 @@ interface Props {
 
 /** One row: propagate from this frame (P / Shift+P) or over an interval ([ ] then the button). Keys are in the tooltips. */
 export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy, samReason }: Props) {
+  const { keyOf } = useCommandKeys();
   const off = busy || fromReason !== null;
   const ready = interval.start !== null && interval.end !== null;
   return (
     <div className="prop-bar">
       <span className="prop-label">Propagate</span>
-      <button disabled={off} onClick={onBack} title={fromReason ?? "Propagate back from this frame (⇧P)"}>
+      <button disabled={off} onClick={onBack} title={fromReason ?? withKey("Propagate back from this frame", keyOf("propagate-back"))}>
         <Icon name="prop-back" /> Back
       </button>
-      <button disabled={off} onClick={onForward} title={fromReason ?? "Propagate forward from this frame (P)"}>
+      <button disabled={off} onClick={onForward} title={fromReason ?? withKey("Propagate forward from this frame", keyOf("propagate-forward"))}>
         <Icon name="prop-forward" /> Forward
       </button>
       <label className="prop-n" title="How many frames Back/Forward propagate">
@@ -34,13 +36,13 @@ export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForwar
       </label>
       <span className="divider" />
       <span className="prop-label">Interval</span>
-      <button disabled={busy} onClick={onStart} className={interval.start !== null ? "selected" : ""} title="Mark this frame as the interval start ([)">
+      <button disabled={busy} onClick={onStart} className={interval.start !== null ? "selected" : ""} title={withKey("Mark this frame as the interval start", keyOf("interval-start"))}>
         <Icon name="range-start" /> Start
       </button>
-      <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""} title="Mark this frame as the interval end (])">
+      <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""} title={withKey("Mark this frame as the interval end", keyOf("interval-end"))}>
         <Icon name="range-end" /> End
       </button>
-      <button className="primary" disabled={busy || !ready || samReason !== null} onClick={onRange} title={samReason ?? "Fill every frame between Start and End"}>
+      <button className="primary" disabled={busy || !ready || samReason !== null} onClick={onRange} title={samReason ?? withKey("Fill every frame between Start and End", keyOf("propagate-interval"))}>
         <Icon name="prop-range" /> Propagate
       </button>
     </div>

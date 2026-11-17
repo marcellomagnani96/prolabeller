@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useCommandKeys, withKey } from "../prefs";
 import { counts, matches, type Cell, type Filter } from "../propagation";
 import { Icon, type IconName } from "../theme/Icon";
 
@@ -22,6 +23,7 @@ const FILTERS: [Filter, string, IconName][] = [["all", "All", "video"], ["todo",
 /** Layout version 1: one square per propagated frame, under the timeline. Click or drag to move. */
 export function ReviewStrip(p: Props) {
   const strip = useRef<HTMLDivElement>(null);
+  const { keyOf } = useCommandKeys();
   const c = counts(p.cells);
   useEffect(() => {
     strip.current?.querySelector(".cell.cur")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -72,8 +74,8 @@ export function ReviewStrip(p: Props) {
           ))}
         </div>
         <span className="spacer" />
-        <button className="ok" disabled={!p.canAccept} onClick={p.onAccept} title="Accept this frame (Enter)"><Icon name="accept" /> Accept</button>
-        <button className="bad" disabled={!p.canReject} onClick={p.onReject} title="Reject this frame (Delete)"><Icon name="reject" /> Reject</button>
+        <button className="ok" disabled={!p.canAccept} onClick={p.onAccept} title={withKey("Accept this frame", keyOf("accept"))}><Icon name="accept" /> Accept</button>
+        <button className="bad" disabled={!p.canReject} onClick={p.onReject} title={withKey("Reject this frame", keyOf("reject"))}><Icon name="reject" /> Reject</button>
         <button disabled={!p.canPromote} onClick={p.onPromote} title="Make this frame a key frame and re-propagate the unreviewed frames around it"><Icon name="promote" /> Promote</button>
       </div>
       <div

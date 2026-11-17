@@ -4,7 +4,7 @@ import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
 import { getThumb, loadSettings, rememberProject, removeMaster, setThumb, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
-import { buildMenu } from "./menu";
+import { buildMenu, setMenuKeys } from "./menu";
 import { runSmoke } from "./smoke";
 
 let engine: EngineClient;
@@ -93,6 +93,7 @@ function registerIpc(): void {
   ipcMain.handle("settings:setThumb", (_e, folder: string, jpegB64: string) => setThumb(folder, jpegB64));
   ipcMain.handle("settings:getThumb", (_e, folder: string) => getThumb(folder));
   ipcMain.handle("app:version", () => app.getVersion());
+  ipcMain.handle("menu:setKeys", (_e, accelerators: Record<string, string>) => setMenuKeys(accelerators));
   ipcMain.handle("settings:rememberToken", (_e, token: SecurityToken) => rememberToken(token));
   ipcMain.handle("settings:setAnnotator", (_e, initials: string) => setAnnotator(initials));
   ipcMain.handle("settings:setMaster", (_e, master: Master, origin?: string) => setMaster(master, origin));

@@ -2,6 +2,7 @@
 // Shown the first time a project opens; again from Help → Tutorial or Settings → Advanced.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../theme/Icon";
+import { useCommandKeys } from "../prefs";
 
 interface Step {
   target: string | null; // CSS selector of the part to light; null = centred card
@@ -13,12 +14,12 @@ export const EDITOR_STEPS: Step[] = [
   { target: null, title: "Welcome to ProLabeller", text: "A quick tour of the editor: eight short steps. You can reopen it any time from Help → Tutorial." },
   { target: ".project-card", title: "Your project", text: "Project name, your initials and the label set. Export writes the VoTT JSON; the VoTT token opens this project in VoTT." },
   { target: ".clips h3", title: "Clips", text: "The videos of this project. Click one to label it." },
-  { target: ".toolbar-center", title: "Drawing tools", text: "Select (S), Polygon (D), Lasso (L), SAM (A) and Grow (G). Choose a label first, then draw." },
+  { target: ".toolbar-center", title: "Drawing tools", text: "Select{tool:select}, Polygon{tool:polygon}, Lasso{tool:lasso}, SAM{tool:sam} and Grow{tool:grow}. Choose a label first, then draw." },
   { target: ".tags", title: "Labels", text: "Click a label or press 1–9 to make it active. Right-click a label to give it a key." },
-  { target: ".frame-view", title: "The frame", text: "Draw here. Scroll or pinch to zoom, Shift + drag (or two fingers) to move, F to fit." },
-  { target: ".videobar", title: "Moving through the video", text: "Space plays and pauses, ← → move one frame, ⇧← ⇧→ jump to the next labelled frame." },
+  { target: ".frame-view", title: "The frame", text: "Draw here. Scroll or pinch to zoom, Shift + drag (or two fingers) to move; Fit{fit} shows the whole frame." },
+  { target: ".videobar", title: "Moving through the video", text: "Play / pause{play}, one frame back / forward{prev}{next}, previous / next labelled frame{prev-labelled}{next-labelled}. All keys can be changed in Settings → Keyboard." },
   { target: ".prop-bar", title: "Propagation", text: "Let SAM carry your labels to the next N frames (Forward, Back) or fill an interval between two labelled frames." },
-  { target: ".review", title: "Review", text: "Propagated frames appear here: Enter accepts, Delete rejects, red ones are suspicious. Collapse it with the arrow." },
+  { target: ".review", title: "Review", text: "Propagated frames appear here: Accept{accept}, Reject{reject}; red ones are suspicious. Collapse it with the arrow." },
   { target: ".toolbar-right", title: "Help is always here", text: "Help lists every shortcut (⌘/). Settings (⌘,) change size, colours and defaults." },
 ];
 
@@ -33,7 +34,16 @@ export const HOME_STEPS: Step[] = [
   { target: null, title: "Next: the editor", text: "Open or create a project: the tour continues inside the editor." },
 ];
 
+/** "{id}" in a step's text becomes " (key)" with the user's key; "{a}{b}" becomes " (keyA keyB)"; no key, no text. */
+export function fillKeys(text: string, keyOf: (id: string) => string): string {
+  return text.replace(/(?:\{[\w:-]+\})+/g, (run) => {
+    const shown = [...run.matchAll(/\{([\w:-]+)\}/g)].map((m) => keyOf(m[1])).filter(Boolean);
+    return shown.length ? ` (${shown.join(" ")})` : "";
+  });
+}
+
 export function Tutorial({ onDone, steps: all = EDITOR_STEPS }: { onDone: () => void; steps?: Step[] }) {
+  const { keyOf } = useCommandKeys();
   const steps = all.filter((s) => !s.target || document.querySelector(s.target)); // e.g. no review strip yet
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -79,7 +89,7 @@ export function Tutorial({ onDone, steps: all = EDITOR_STEPS }: { onDone: () => 
       <div className="tour-card" ref={cardRef} style={{ ...pos, width: card.width }}>
         <div className="tour-step num">{i + 1} / {steps.length}</div>
         <h3>{step.title}</h3>
-        <p>{step.text}</p>
+        <p>{fillKeys(step.text, keyOf)}</p>
         <div className="modal-buttons">
           <button onClick={onDone}>Skip</button>
           {i > 0 && <button onClick={() => setI(i - 1)}>Back</button>}

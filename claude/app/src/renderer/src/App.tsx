@@ -6,10 +6,11 @@ import { Labels } from "./components/Labels";
 import { Welcome } from "./components/Welcome";
 import { TokenNotice } from "./components/TokenNotice";
 import { call } from "./engine";
-import { Settings } from "./components/Settings";
+import { Settings, type Section } from "./components/Settings";
+import { menuAccelerators } from "./commandKeys";
 import { Shortcuts } from "./components/Shortcuts";
 import { HOME_STEPS, Tutorial } from "./components/Tutorial";
-import { command, onMenu, usePrefs } from "./prefs";
+import { command, onMenu, useCommandKeys, usePrefs } from "./prefs";
 import { stepTextSize } from "./theme/theme";
 import { useTheme } from "./theme/ThemeContext";
 
@@ -20,6 +21,9 @@ export function App() {
   const [master, setMaster] = useState<Master | null>(null);
   const [page, setPage] = useState<"home" | "labels">("home");
   const [panel, setPanel] = useState<"settings" | "shortcuts" | null>(null);
+  const [settingsAt, setSettingsAt] = useState<Section>("appearance");
+  const { keys } = useCommandKeys();
+  useEffect(() => void window.look?.setMenuKeys(menuAccelerators(keys)), [keys]); // the menu shows the user's keys
   const [tourReady, setTourReady] = useState(false);
   const [homeTour, setHomeTour] = useState(false);
   const { setTheme } = useTheme();
@@ -38,7 +42,8 @@ export function App() {
   useEffect(
     () =>
       onMenu((id) => {
-        if (id === "settings") setPanel("settings");
+        if (id === "settings") (setSettingsAt("appearance"), setPanel("settings"));
+        else if (id === "settings-keyboard") (setSettingsAt("keyboard"), setPanel("settings"));
         else if (id === "shortcuts") setPanel((p) => (p === "shortcuts" ? null : "shortcuts"));
         else if (id === "text-bigger") setTheme((t) => stepTextSize(t, 1));
         else if (id === "text-smaller") setTheme((t) => stepTextSize(t, -1));
@@ -111,7 +116,7 @@ export function App() {
       )}
       {token && <TokenNotice token={token} onClose={() => setToken(null)} />}
       {panel === "settings" && (
-        <Settings onClose={() => setPanel(null)} annotator={annotator} master={master}
+        <Settings onClose={() => setPanel(null)} annotator={annotator} master={master} initialSection={settingsAt}
           onAnnotator={async (initials) => {
             await window.settings.setAnnotator(initials);
             setAnnotator(initials.toUpperCase());

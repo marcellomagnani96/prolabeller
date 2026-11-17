@@ -1,5 +1,5 @@
 // Settings (⌘, · ProLabeller menu · gear button): everything the user can change, in one window.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Master } from "../../../shared/types";
 import { clampN, N_DEFAULT } from "../propagation";
 import { command, DEFAULT_PREFS, usePrefs } from "../prefs";
@@ -7,8 +7,9 @@ import { DETAIL_MAX, DETAIL_MIN, TOLERANCE_MAX, TOLERANCE_MIN } from "../seed";
 import { Icon, type IconName } from "../theme/Icon";
 import { PALETTES, TEXT_SIZES, textSizeOf } from "../theme/theme";
 import { useTheme } from "../theme/ThemeContext";
+import { KeyboardKeys } from "./KeyboardKeys";
 
-type Section = "appearance" | "labelling" | "review" | "keyboard" | "profile" | "advanced";
+export type Section = "appearance" | "labelling" | "review" | "keyboard" | "profile" | "advanced";
 const SECTIONS: [Section, string, IconName][] = [
   ["appearance", "Appearance", "palette"],
   ["labelling", "Labelling", "sam"],
@@ -24,6 +25,7 @@ interface Props {
   annotator: string | null;
   onAnnotator: (initials: string) => void;
   master: Master | null;
+  initialSection?: Section;
 }
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -48,13 +50,14 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-export function Settings({ onClose, annotator, onAnnotator, master }: Props) {
+export function Settings({ onClose, annotator, onAnnotator, master, initialSection = "appearance" }: Props) {
   const { theme, setTheme } = useTheme();
   const { prefs, setPrefs } = usePrefs();
-  const [section, setSection] = useState<Section>("appearance");
+  const [section, setSection] = useState<Section>(initialSection);
   const [n, setN] = useState(N_DEFAULT);
   const [sam, setSam] = useState("auto");
   const [initials, setInitials] = useState(annotator ?? "");
+  const recordingKey = useRef(false);
 
   useEffect(() => {
     window.settings.get().then((s) => {
@@ -64,6 +67,7 @@ export function Settings({ onClose, annotator, onAnnotator, master }: Props) {
   }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (recordingKey.current) return; // Esc cancels the key being changed (Keyboard section)
       if (e.key === "Escape") (e.preventDefault(), e.stopImmediatePropagation(), onClose());
     };
     window.addEventListener("keydown", k, { capture: true });
@@ -188,7 +192,7 @@ export function Settings({ onClose, annotator, onAnnotator, master }: Props) {
               <Row label="All shortcuts" hint="Also ⌘/ or Help in the top bar">
                 <button onClick={() => (onClose(), command("shortcuts"))}><Icon name="keyboard" /> Show shortcuts</button>
               </Row>
-              <p className="hint">Changing the keys of the commands themselves (tools, propagation, review) is not available yet.</p>
+              <KeyboardKeys recordingRef={recordingKey} />
             </>
           )}
 

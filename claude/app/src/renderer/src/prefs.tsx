@@ -1,5 +1,6 @@
 // User preferences that are not about the look (the look is in theme/). Stored on this computer.
-import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { display, resolveKeys, type CommandKeys } from "./commandKeys";
 import { LONG_STRETCH } from "./propagation";
 import { DETAIL_DEFAULT, TOLERANCE_DEFAULT } from "./seed";
 
@@ -13,6 +14,7 @@ export interface Prefs {
   tutorialPending: boolean; // start the guided tour at the next editor view
   homePreviews: boolean; // a small frame of each recent project on Home (stored on this computer only)
   welcomeDone: boolean; // the first-launch welcome (initials, look, tour) was completed
+  commandKeys: CommandKeys; // keys changed in Settings → Keyboard (only the changes)
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -25,6 +27,7 @@ export const DEFAULT_PREFS: Prefs = {
   tutorialPending: true, // first launch
   homePreviews: true,
   welcomeDone: false,
+  commandKeys: {},
 };
 
 const KEY = "prolabeller.prefs";
@@ -46,6 +49,18 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 }
 
 export const usePrefs = () => useContext(Ctx);
+
+/** The current key of every command, and how to show one ("⇧P"; "" when it has none). */
+export function useCommandKeys(): { keys: Record<string, string>; keyOf: (id: string) => string } {
+  const { prefs } = usePrefs();
+  return useMemo(() => {
+    const keys = resolveKeys(prefs.commandKeys);
+    return { keys, keyOf: (id: string) => display(keys[id] ?? "") };
+  }, [prefs.commandKeys]);
+}
+
+/** "Label (K)" for a tooltip, or just "Label" when the command has no key. */
+export const withKey = (label: string, key: string) => (key ? `${label} (${key})` : label);
 
 /** Commands from the macOS menu (and from buttons that do the same thing), as window events. */
 export function onMenu(handler: (id: string) => void): () => void {
