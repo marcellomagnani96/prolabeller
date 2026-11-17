@@ -12,7 +12,8 @@ export interface EngineLaunch {
 export function engineLaunch(o: { packaged: boolean; resourcesPath: string; appPath: string; env: NodeJS.ProcessEnv }): EngineLaunch {
   if (o.packaged) {
     const dir = join(o.resourcesPath, "engine");
-    const env: NodeJS.ProcessEnv = { ...o.env, PROLABELLER_MODELS_DIR: join(o.resourcesPath, "models"), PYTHONUNBUFFERED: "1", PYTHONNOUSERSITE: "1" };
+    // PYTHONDONTWRITEBYTECODE: the app is signed; Python must not write __pycache__ into it (the bytecode is precompiled at build time)
+    const env: NodeJS.ProcessEnv = { ...o.env, PROLABELLER_MODELS_DIR: join(o.resourcesPath, "models"), PYTHONUNBUFFERED: "1", PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1" };
     delete env.PYTHONPATH; // a Python set up on the user's Mac must not leak into the bundled one
     delete env.PYTHONHOME;
     return { command: join(dir, "bin", "python3"), args: ["-m", "prolabeller.rpc"], cwd: dir, env };

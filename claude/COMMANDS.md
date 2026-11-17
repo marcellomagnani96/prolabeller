@@ -138,7 +138,7 @@ cd app && npm run build:engine    # stages the engine in ~/.cache/prolabeller/bu
 ```
 It builds a relocatable Python 3.13.9 (from uv) with the engine and the exact versions of `engine/uv.lock`
 (PyTorch for arm64, SAM 2 at the pinned commit, PyAV, OpenCV; no pytest). It needs internet the first time
-(uv downloads Python and the packages); the next runs use uv's cache. The result is about 0.9 GB.
+(uv downloads Python and the packages); the next runs use uv's cache. The Python bytecode is precompiled (the signed app must never write into itself). The result is about 1.1 GB.
 
 ```bash
 cd app && npm run dist            # builds ~/.cache/prolabeller/builds/<version>/ProLabeller-<version>.dmg
@@ -148,4 +148,5 @@ build, and electron-builder. The installer is for Macs with an M chip, macOS 12.
 (no Apple Developer certificate: on first opening, System Settings → Privacy & Security → Open Anyway). It needs
 the two SAM weights in `~/.cache/prolabeller/models` (see "SAM weights (dev)"); internet only the first time
 (Python, packages and the Electron zip are downloaded once). The unpacked app is next to the dmg, in
-`mac-arm64/ProLabeller.app`. Nothing is built inside the repo.
+`mac-arm64/ProLabeller.app`. The big files (engine, installer) stay outside the repo; the only thing written inside it is
+the git-ignored `app/out/` of the electron-vite build.

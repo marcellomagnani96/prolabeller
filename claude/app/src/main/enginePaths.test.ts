@@ -24,6 +24,7 @@ describe("engineLaunch", () => {
     expect(l.env.PYTHONPATH).toBeUndefined();
     expect(l.env.PYTHONHOME).toBeUndefined();
     expect(l.env.PYTHONNOUSERSITE).toBe("1");
+    expect(l.env.PYTHONDONTWRITEBYTECODE).toBe("1");
     expect(l.env.HOME).toBe("/h");
   });
 });

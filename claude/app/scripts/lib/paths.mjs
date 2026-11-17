@@ -12,3 +12,5 @@ export const STAGE = join(BUILDS, "stage");
 export const MODELS_DIR = process.env.PROLABELLER_MODELS_DIR ?? join(HOME_CACHE, "models");
 export const MODEL_FILES = ["sam2.1_hiera_large.pt", "sam2.1_hiera_base_plus.pt"];
 export const PYTHON_VERSION = "3.13.9";
+export const PY_LIB = `python${PYTHON_VERSION.split(".").slice(0, 2).join(".")}`; // folder name under <engine>/lib
+export const sitePackages = (engineDir) => join(engineDir, "lib", PY_LIB, "site-packages");
