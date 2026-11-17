@@ -32,6 +32,8 @@ dist/
 .DS_Store
 # installers (built in ~/.cache/prolabeller/builds; only the delivered one is copied to human/, never committed)
 *.dmg
+# installer deliveries (the dmg and a generated copy of the release notes) are never committed; older versions live in GitHub Releases
+human/results/package/
 
 # --- Model weights (never in git; dev copy lives in ~/.cache/prolabeller/models) ---
 *.pt

@@ -20,7 +20,7 @@ export async function buildEngine() {
   cpSync(root, engine, { recursive: true, verbatimSymlinks: true });
   const py = join(engine, "bin", "python3");
   const req = join(STAGE, "requirements.txt");
-  run("uv", ["export", "--project", ENGINE_SRC, "--frozen", "--no-dev", "--no-hashes", "--no-emit-project", "--format", "requirements-txt", "-o", req]);
+  run("uv", ["export", "--project", ENGINE_SRC, "--locked", "--no-dev", "--no-hashes", "--no-emit-project", "--format", "requirements-txt", "-o", req]);
   const env = { ...process.env, SAM2_BUILD_CUDA: "0" }; // SAM 2's CUDA extension is for NVIDIA only
   run("uv", ["pip", "install", "--python", py, "--break-system-packages", "-r", req], { env });
   run("uv", ["pip", "install", "--python", py, "--break-system-packages", "--no-deps", ENGINE_SRC], { env });
