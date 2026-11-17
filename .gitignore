@@ -8,6 +8,11 @@
 *.jpeg
 *.png
 !claude/app/resources/*.png
+# Brand images only (the user's logo and what is made from it), never frames:
+!claude/app/build/icon.png
+!claude/app/src/renderer/src/assets/logo-mark.png
+!human/references/logo/logo.png
+!human/references/logo/logo2.png
 *.vott
 *-asset.json
 *.prolabeller.json

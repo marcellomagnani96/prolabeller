@@ -9,13 +9,24 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
   const [approach, setApproach] = useState<string | null>(master ? Object.keys(master.approaches)[0] : null);
 
   async function importMaster() {
-    const path = await window.dialogs.openSpreadsheet("Import the label master (.xlsx)");
+    const path = await window.dialogs.openSpreadsheet("Import the label master (.xlsx, .csv or .json)");
     if (!path) return;
     try {
       const m = await call<Master>("import_master", { path });
       await window.settings.setMaster(m);
       onMaster(m);
       setApproach(Object.keys(m.approaches)[0]);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function saveTemplate() {
+    const path = await window.dialogs.saveFile("Save a label master template", "label-master-template.xlsx");
+    if (!path) return;
+    try {
+      await call("write_master_template", { path });
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -32,11 +43,41 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
           {master.name} · version <code>{master.version}</code> · from {master.source}
         </p>
       ) : (
-        <p className="subtitle">No label master yet. Import the Excel file with all the labels of every approach.</p>
+        <p className="subtitle">No label master yet.</p>
       )}
-      <button className="primary" onClick={importMaster}>
-        <Icon name="import" /> {master ? "Import a new version…" : "Import label master…"}
-      </button>
+      <div className="master-help">
+        <p>
+          The <b>label master</b> is the list of structures you can label, one list per surgical approach. Every project
+          uses one approach from it, so all labellers name the same structure the same way.
+        </p>
+        <p>
+          Import it once from an <b>Excel (.xlsx)</b> or <b>CSV</b> file; a <b>JSON</b> list with the same columns also works,
+          for masters written by a script. One row per label:
+        </p>
+        <table className="label-table master-cols">
+          <tbody>
+            <tr><td><code>approach</code></td><td>e.g. pterional, endoscopic</td></tr>
+            <tr><td><code>acronym</code></td><td>the class name written in VoTT and in the export; do not rename it lightly</td></tr>
+            <tr><td><code>full name</code></td><td>shown when you hover the label</td></tr>
+            <tr><td><code>category</code></td><td>Vessels, Nerves, Dura, Bones, Brain, Instruments… (one group each)</td></tr>
+            <tr><td><code>color</code></td><td>optional, like #5db300; empty = automatic</td></tr>
+            <tr><td><code>key</code></td><td>optional, 1–9: the default shortcut</td></tr>
+          </tbody>
+        </table>
+        <p>
+          The <b>version</b> is a short code computed from the file's content: change one label and the code changes. Each
+          project remembers the version it was made with; when you import a new one, projects made with the old version offer
+          to update.
+        </p>
+      </div>
+      <div className="labels-actions">
+        <button className="primary" onClick={importMaster}>
+          <Icon name="import" /> {master ? "Import a new version…" : "Import label master…"}
+        </button>
+        <button onClick={saveTemplate} title="An Excel file with the right columns and a few example rows">
+          <Icon name="export" /> Download template
+        </button>
+      </div>
       {error && <div className="error">{error}</div>}
       {master && (
         <>

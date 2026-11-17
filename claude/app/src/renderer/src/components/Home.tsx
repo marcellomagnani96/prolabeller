@@ -26,12 +26,16 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
     call<SeedStatus>("seed_status").then(setSeed, () => setSeed(null));
   }, []);
   const sam = !seed
-    ? { tone: "", text: "SAM: checking…" }
+    ? { tone: "", text: "Checking AI assistance…", tip: "" }
     : !seed.available
-      ? { tone: "off", text: "SAM not installed (Grow still works)" }
+      ? { tone: "off", text: "AI assistance off · SAM not installed", tip: "The SAM tool and propagation are off. Polygon, Lasso and Grow still work." }
       : seed.state === "error"
-        ? { tone: "bad", text: "SAM could not start" }
-        : { tone: "ok", text: seed.device ? `SAM ready · ${seed.device === "cpu" ? "CPU" : "GPU"}` : "SAM ready" };
+        ? { tone: "bad", text: "AI assistance off · SAM could not start", tip: seed.error ?? "" }
+        : {
+            tone: "ok",
+            text: `AI assistance ready · SAM${seed.device ? (seed.device === "cpu" ? " on CPU (slower)" : " on GPU") : ""}`,
+            tip: "SAM draws a structure from a click and carries labels to the next frames.",
+          };
 
   useEffect(() => {
     window.settings.get().then((s) => {
@@ -91,7 +95,7 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
           <button disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))} title="Select its .vott file (⌘O)">
             <Icon name="open-project" /> Open project…
           </button>
-          <button onClick={onLabels} title={master ? `${master.name}: ${Object.keys(master.approaches).join(", ")}` : "Import the label master"}>
+          <button className="labels-btn" onClick={onLabels} title={master ? `${master.name}: ${Object.keys(master.approaches).join(", ")}` : "Import the label master"}>
             <Icon name="labels" /> Labels
           </button>
         </div>
@@ -112,11 +116,12 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
       </div>
 
       <footer className="home-foot">
-        <span className="sam-status"><i className={`dot ${sam.tone}`} />{sam.text}</span>
+        <span className="sam-status" title={sam.tip}><i className={`dot ${sam.tone}`} />{sam.text}</span>
         <span>Labeller <b>{annotator}</b></span>
         <span>Label master <b>{master ? `${master.name} ${master.version}` : "not imported"}</b></span>
         <span className="spacer" />
         <span className="version">Version <b className="num">{version}</b></span>
+        <span className="credit">Marcello Magnani · Luca Zanuttini</span>
       </footer>
       {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>

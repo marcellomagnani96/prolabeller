@@ -1,4 +1,4 @@
-"""The label master: one Excel file with every label of every surgical approach.
+"""The label master: one file (Excel, CSV or JSON) with every label of every surgical approach.
 
 Template (sheet ``labels``, header row anywhere, free text above it allowed):
 
@@ -16,7 +16,9 @@ The master is kept as a plain dict:
 where ``version`` is a hash of the content, so a project can record which master it used.
 """
 
+import csv
 import hashlib
+import io
 import json
 import re
 from pathlib import Path
@@ -59,11 +61,37 @@ def _cell(v) -> str:
     return "" if v is None else str(v).strip()
 
 
+def read_master(path: Path) -> dict:
+    """Read a label master from .xlsx, .csv (comma or semicolon) or .json (a list of rows with the same columns)."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".xlsx":
+        return read_master_xlsx(path)
+    if suffix == ".csv":
+        text = path.read_text(encoding="utf-8-sig")
+        sep = ";" if text.split("\n", 1)[0].count(";") > text.split("\n", 1)[0].count(",") else ","
+        return _parse_rows(list(csv.reader(io.StringIO(text), delimiter=sep)), path)
+    if suffix == ".json":
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise MasterError(f"not valid JSON: {e}") from e
+        if not isinstance(data, list) or not all(isinstance(r, dict) for r in data):
+            raise MasterError("a JSON master is a list of rows, e.g. [{\"approach\": \"pterional\", \"acronym\": \"FD\", ...}]")
+        rows = [list(COLUMNS)] + [[r.get(c) for c in COLUMNS] for r in data]
+        return _parse_rows(rows, path)
+    raise MasterError(f"{path.name}: the label master must be an .xlsx, .csv or .json file")
+
+
 def read_master_xlsx(path: Path) -> dict:
     path = Path(path)
     wb = openpyxl.load_workbook(path, data_only=True)
     ws = wb["labels"] if "labels" in wb.sheetnames else wb.worksheets[0]
-    rows = list(ws.iter_rows(values_only=True))
+    return _parse_rows(list(ws.iter_rows(values_only=True)), path)
+
+
+def _parse_rows(rows: list, path: Path) -> dict:
+    """Rows of a table (header row anywhere, free text above it allowed) -> master. Same rules for every format."""
     header_idx = next((i for i, r in enumerate(rows) if "acronym" in [_cell(c).lower() for c in r]), None)
     if header_idx is None:
         raise MasterError("no header row with an 'acronym' column")
@@ -132,6 +160,22 @@ def write_master_xlsx(master: dict, path: Path) -> None:
         help_ws.append([line])
     help_ws.column_dimensions["A"].width = 110
     wb.save(path)
+
+
+TEMPLATE_ROWS = [
+    ("pterional", "FD", "Frontal dura", "Dura", "#5db300", 1),
+    ("pterional", "ON", "Optic nerve", "Nerves", "#00b7eb", 2),
+    ("pterional", "ICA", "Internal carotid artery", "Vessels", "", 3),
+    ("pterional", "Su", "Suction", "Instruments", "", None),
+]
+
+
+def write_master_template(path: Path) -> None:
+    """An example master to start from: the right columns and a few rows to replace."""
+    approaches: dict[str, list[dict]] = {}
+    for approach, acronym, name, category, color, key in TEMPLATE_ROWS:
+        approaches.setdefault(approach, []).append({"acronym": acronym, "name": name, "category": category, "color": color, "key": key})
+    write_master_xlsx(_finish(approaches, "template", "label master template"), Path(path))
 
 
 def convert_legacy_sheet(path: Path, approach: str) -> dict:

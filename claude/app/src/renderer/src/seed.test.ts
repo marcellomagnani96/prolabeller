@@ -137,7 +137,7 @@ describe("SAM availability", () => {
   });
 
   it("explains missing weights and unreadable weights; a later good status lifts it", () => {
-    expect(samDisabledReason(status({ available: false, sizes: [] }))).toMatch(/not found/);
+    expect(samDisabledReason(status({ available: false, sizes: [] }))).toMatch(/not installed.*propagation.*Grow still work/);
     const bad = status({ state: "error", error: "checkpoint is corrupt" });
     expect(samDisabledReason(bad)).toContain("checkpoint is corrupt");
     expect(samDisabledReason(status({ state: "ready" }))).toBeNull();

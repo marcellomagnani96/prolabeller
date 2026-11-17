@@ -152,3 +152,56 @@ def test_updating_to_a_newer_master(tmp_path):
     apply_master(project, v2, "pterional")
     assert [t["name"] for t in project.tags] == ["FD", "ICA", "Su", "Pi"]  # Su dropped from the master: kept, flagged
     assert master_changes(project.tags, v2, "pterional") == {"added": [], "recolored": [], "extra": ["Su"]}
+
+
+# ---- CSV / JSON masters and the template (M4) ----------------------------------------------
+import json as _json
+
+from prolabeller.labels import read_master, write_master_template
+
+
+def _csv(path: Path, rows, sep=","):
+    lines = [sep.join(("approach", "acronym", "full name", "category", "color", "key"))]
+    lines += [sep.join("" if v is None else str(v) for v in r) for r in rows]
+    path.write_text("﻿" + "\n".join(lines) + "\n", encoding="utf-8")  # Excel adds a BOM
+    return path
+
+
+def test_csv_master_gives_the_same_master_as_excel(tmp_path):
+    xlsx = read_master(write_template(tmp_path / "m.xlsx", ROWS))
+    csv = read_master(_csv(tmp_path / "m.csv", ROWS))
+    assert csv["approaches"] == xlsx["approaches"] and csv["version"] == xlsx["version"]
+
+
+def test_csv_with_semicolons(tmp_path):
+    # Excel in Italian/European settings saves CSV with ";"
+    m = read_master(_csv(tmp_path / "m.csv", ROWS, sep=";"))
+    assert [t["acronym"] for t in m["approaches"]["pterional"]] == ["FD", "ICA", "Su"]
+
+
+def test_json_rows_master(tmp_path):
+    keys = ("approach", "acronym", "full name", "category", "color", "key")
+    p = tmp_path / "m.json"
+    p.write_text(_json.dumps([dict(zip(keys, r)) for r in ROWS]))
+    assert read_master(p)["approaches"] == read_master(write_template(tmp_path / "m.xlsx", ROWS))["approaches"]
+
+
+def test_json_master_is_validated_like_excel(tmp_path):
+    p = tmp_path / "m.json"
+    p.write_text(_json.dumps([{"approach": "pterional", "acronym": "FD", "category": "Dura", "key": 12}]))
+    with pytest.raises(MasterError, match="key"):
+        read_master(p)
+
+
+def test_unknown_format(tmp_path):
+    p = tmp_path / "m.txt"
+    p.write_text("x")
+    with pytest.raises(MasterError, match="xlsx, .csv or .json"):
+        read_master(p)
+
+
+def test_template_opens_as_a_valid_master(tmp_path):
+    p = tmp_path / "template.xlsx"
+    write_master_template(p)
+    m = read_master(p)
+    assert m["approaches"] and all(t["acronym"] for ts in m["approaches"].values() for t in ts)

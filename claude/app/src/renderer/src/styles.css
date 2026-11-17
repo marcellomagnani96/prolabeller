@@ -394,3 +394,8 @@ button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: tr
 .welcome-swatch i:first-child { width: 40px; height: 28px; }
 .welcome-size { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--muted); }
 .welcome-sample { margin-left: auto; color: var(--text); }
+.home.labels-page { display: block; max-width: none; margin: 0; padding: 56px max(32px, calc((100% - 860px) / 2)); }
+.master-help { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px 18px 10px; margin: 12px 0 16px; line-height: 1.5; }
+.master-help .master-cols td { padding: 3px 8px; }
+.labels-actions { display: flex; gap: 10px; }
+.home-foot .credit { color: var(--muted); }

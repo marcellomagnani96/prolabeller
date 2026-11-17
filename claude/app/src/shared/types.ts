@@ -121,6 +121,7 @@ export interface DialogsApi {
   openProject(title: string): Promise<string | null>;
   openVideo(title: string): Promise<string | null>;
   openSpreadsheet(title: string): Promise<string | null>;
+  saveFile(title: string, defaultName: string): Promise<string | null>;
 }
 
 /** State of the SAM seed service as the engine reports it (`seed_status`). */

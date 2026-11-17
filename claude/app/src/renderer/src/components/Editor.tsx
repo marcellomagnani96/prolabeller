@@ -1068,7 +1068,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         <PropagationBar nText={nText} onNText={setNText} onNCommit={commitN}
           fromReason={fromReason} onForward={() => propagateFrom(1)} onBack={() => propagateFrom(-1)}
           interval={interval} onStart={() => markInterval("start")} onEnd={() => markInterval("end")}
-          onRange={propagateInterval} busy={progress !== null} />
+          onRange={propagateInterval} busy={progress !== null} samReason={samBlocked} />
         {seedActive && (
           <div className="seed-bar">
             {tool === "sam" && (

@@ -14,7 +14,8 @@ The project folder has two folders (layout decided on 2026-11-14):
 | Folder / file   | What it contains                                                       |
 | --------------- | ---------------------------------------------------------------------- |
 | `PLAN.md`       | Specification and milestones (M0–M4) with their status                 |
-| `references/`   | Protocol (`Protocollo Parte B.pdf`) and the label lists (`labels-master*.xlsx`) |
+| `references/`   | Protocol (`Protocollo Parte B.pdf`), the label lists (`labels-master*.xlsx`) and the logo (`logo/`) |
+| `mockups/`      | Visual trials to choose from (logo and Home, 2026-11-17)               |
 | `results/`      | Created when a run produces something to look at (benchmarks, builds)  |
 
 Every result is one folder, `results/<step>/<YYYY-MM-DD>_<test>/`: on top what you open first

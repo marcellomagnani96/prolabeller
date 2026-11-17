@@ -13,10 +13,11 @@ interface Props {
   onEnd: () => void;
   onRange: () => void;
   busy: boolean;
+  samReason: string | null; // SAM missing or broken: propagation is off
 }
 
 /** One row: propagate from this frame (P / Shift+P) or over an interval ([ ] then the button). Keys are in the tooltips. */
-export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy }: Props) {
+export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForward, onBack, interval, onStart, onEnd, onRange, busy, samReason }: Props) {
   const off = busy || fromReason !== null;
   const ready = interval.start !== null && interval.end !== null;
   return (
@@ -39,7 +40,7 @@ export function PropagationBar({ nText, onNText, onNCommit, fromReason, onForwar
       <button disabled={busy} onClick={onEnd} className={interval.end !== null ? "selected" : ""} title="Mark this frame as the interval end (])">
         <Icon name="range-end" /> End
       </button>
-      <button className="primary" disabled={busy || !ready} onClick={onRange} title="Fill every frame between Start and End">
+      <button className="primary" disabled={busy || !ready || samReason !== null} onClick={onRange} title={samReason ?? "Fill every frame between Start and End"}>
         <Icon name="prop-range" /> Propagate
       </button>
     </div>

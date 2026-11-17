@@ -11,6 +11,7 @@ const dialogs: DialogsApi = {
   openVideo: (title) => ipcRenderer.invoke("dialog:openVideo", title),
   openProject: (title) => ipcRenderer.invoke("dialog:openProject", title),
   openSpreadsheet: (title) => ipcRenderer.invoke("dialog:openSpreadsheet", title),
+  saveFile: (title, defaultName) => ipcRenderer.invoke("dialog:saveFile", title, defaultName),
 };
 
 const settings: SettingsApi = {

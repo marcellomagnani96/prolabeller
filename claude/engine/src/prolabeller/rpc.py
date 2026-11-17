@@ -23,7 +23,7 @@ from concurrent.futures import Future
 from pathlib import Path
 
 from . import __version__
-from .labels import MasterError, apply_master, master_changes, read_master_xlsx
+from .labels import MasterError, apply_master, master_changes, read_master, write_master_template
 from .seed.grow import TOLERANCE_MAX, TOLERANCE_MIN, grow
 from .seed.masks import mask_to_polygons
 from .seed.plan import PlanError, Stretch, frame_count, longest, plan_from_frame, plan_interval, plan_promote
@@ -174,7 +174,11 @@ class Session:
         return self.summary()
 
     def import_master(self, path: str) -> dict:
-        return read_master_xlsx(Path(path))
+        return read_master(Path(path))
+
+    def write_master_template(self, path: str) -> dict:
+        write_master_template(Path(path))
+        return {"path": path}
 
     def preview_master(self, approach: str, master: dict) -> dict:
         """What set_project_approach would change, without changing anything (for the "master updated" prompt)."""
@@ -475,7 +479,7 @@ class Session:
 
 
 METHODS = {"ping", "open_project", "create_project", "project_summary", "relink_video", "get_frame", "export",
-           "reload_project", "import_master", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
+           "reload_project", "import_master", "write_master_template", "preview_master", "set_project_approach", "set_frame_regions", "add_tag",
            "seed_status", "seed_configure", "seed_prepare", "seed_sam", "seed_grow",
            "propagate_plan", "propagate_start", "propagate_progress", "propagate_cancel", "seed_retry",
            "propagate_apply", "propagate_undo", "set_review_state"}
