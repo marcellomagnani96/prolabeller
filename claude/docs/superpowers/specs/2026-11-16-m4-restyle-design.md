@@ -51,3 +51,22 @@ la disposizione e i comportamenti da app Mac elencati sopra.
 - Prova di SAM 2.1 sul Neural Engine (Core ML): adottato solo se più veloce dei 0,48 s/frame di oggi **e** con
   maschere uguali.
 - Installer macOS e Windows (CUDA/CPU), pesi SAM inclusi; verificare il testo ufficiale della licenza SAM.
+
+## Revisione del 2026-11-17 (dopo le prime prove nello Style lab)
+L'utente ha trovato l'editor troppo pieno di bottoni e icone. Nuova disposizione decisa in chat:
+
+| Zona | Decisione |
+|---|---|
+| Barra in alto | `Home` piccolo a sinistra · **strumenti al centro**, isolati · `Copy  Undo  Redo` in fondo a destra · `?` (aiuto). Nient'altro. |
+| Colonna sinistra | Dall'alto: nome progetto, iniziali del labeller, approccio (set di etichette), VoTT token, **Export**; sotto, Clips. |
+| Colonna destra | Etichette; `Hide labels` piccolo in cima. |
+| Riga del frame | Stato in minuscolo normale ("Unlabelled", "Key frame") · Frame k / n · t con 2 decimali · regioni · **"Active label" con riquadro pieno del colore dell'etichetta** (tratteggiato "No active label · press 1–9" se manca). Due posizioni da confrontare nello Style lab: sotto gli strumenti oppure sotto la barra del video. |
+| Propagazione | Una riga sola: `Propagate [« Back] [Forward »] N [10] │ Interval [⇤ Start] [End ⇥] [↔ Propagate]`. I tasti compaiono passando col mouse e nell'aiuto, non sui bottoni. |
+| Revisione | Compare solo nei clip con almeno una propagazione; si chiude/riapre (da chiusa: riga sottile con i numeri). Conteggi come pallini colorati con numero (fanno anche da legenda); "Your frame" → "Key frame". |
+| Video | Play/Pausa (**Spazio**) e velocità 0,5× / 1× / 2×; secondi segnati sotto la barra del video. **Spostare l'immagine: Shift + trascina** (prima Spazio + trascina). |
+| Aiuto | La riga dei comandi in fondo sparisce: pannello "Shortcuts" (bottone `?`, `⌘/`, menu Help), diviso per strumento. Cambiando strumento, nuvoletta di 5 s con 1–2 comandi chiave. |
+| Icona Lasso | Un'icona che sembri davvero un lazo (le famiglie la disegnano come un fumetto); se nessuna va bene, la disegniamo. |
+| Settings | Finestra con `⌘,`, menu ProLabeller → Settings…, bottone a ingranaggio. Sezioni: Appearance (preset: le 6 tavolozze + 3 dell'utente; testo e numeri Small/Medium/Large anche con ⌘+/⌘−; posizione della riga del frame), Labelling (N, modello SAM, Detail/Tolerance iniziali, durata nuvoletta), Review (soglia "intervallo lungo", revisione aperta/chiusa all'avvio), Keyboard (tasti modificabili), Profile (iniziali, master etichette), Advanced ("Show Style lab", "Show tutorial again"). |
+| Style lab | Resta nel codice; si riattiva da Settings → Advanced anche nell'app installata. |
+| Tutorial | Visita guidata sull'app vera (~8 passi: riquadro illuminato + 2 righe + Next/Skip). Al primo avvio; si riapre da Help → Tutorial e da Settings. |
+| Carattere predefinito | Carattere di sistema (SF Pro sul Mac). |
