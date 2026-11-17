@@ -30,6 +30,8 @@ node_modules/
 out/
 dist/
 .DS_Store
+# installers (built in ~/.cache/prolabeller/builds; only the delivered one is copied to human/, never committed)
+*.dmg
 
 # --- Model weights (never in git; dev copy lives in ~/.cache/prolabeller/models) ---
 *.pt

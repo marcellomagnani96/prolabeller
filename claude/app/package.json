@@ -12,9 +12,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:engine": "node scripts/build-engine.mjs",
     "test": "vitest run",
-    "postinstall": "node scripts/dev-app-name.mjs"
+    "postinstall": "node scripts/dev-app-name.mjs",
+    "dist": "node scripts/dist.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource-variable/geist": "^5.3.0",
@@ -33,10 +34,6 @@
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "@fontsource-variable/work-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
     "@iconify-json/heroicons": "^1.2.3",
     "@iconify-json/lucide": "^1.2.155",
     "@iconify-json/material-symbols": "^1.2.100",
@@ -49,7 +46,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.7",
     "vitest": "^5.1.0"
