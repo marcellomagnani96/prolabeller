@@ -31,7 +31,6 @@ Every result is one folder, `results/<step>/<YYYY-MM-DD>_<test>/`: on top what y
 | `docs/`         | VoTT format contract, design specs and implementation plans per milestone |
 
 At the top, besides the two folders, only `README.md` (the GitHub page), `LICENSE` (GNU GPL v3.0) and `CITATION.cff`
-(how to cite): GitHub reads
-them only from there.
+(how to cite): GitHub reads them only from there.
 
 Patient data (videos, frames, real projects) never enter git and never live in this folder.
