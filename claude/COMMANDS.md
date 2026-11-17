@@ -131,3 +131,11 @@ Icons are chosen by meaning in `theme/icon-names.json`; after editing it, rebuil
 ```bash
 cd app && node scripts/icons.mjs              # or: node scripts/icons.mjs --find <word> to look up icon names
 ```
+
+### Installer (M4)
+```bash
+cd app && npm run build:engine    # stages the engine in ~/.cache/prolabeller/builds/stage/engine
+```
+It builds a relocatable Python 3.13.9 (from uv) with the engine and the exact versions of `engine/uv.lock`
+(PyTorch for arm64, SAM 2 at the pinned commit, PyAV, OpenCV; no pytest). It needs internet the first time
+(uv downloads Python and the packages); the next runs use uv's cache. The result is about 0.9 GB.
