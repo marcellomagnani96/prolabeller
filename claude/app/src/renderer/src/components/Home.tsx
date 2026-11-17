@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { AppSettings, Master, ProjectSummary, SecurityToken } from "../../../shared/types";
+import type { AppSettings, Master, ProjectSummary, RecentProject, SecurityToken, SeedStatus } from "../../../shared/types";
+import logoMark from "../assets/logo-mark.png";
 import { call } from "../engine";
 import { Icon } from "../theme/Icon";
-import { command, onMenu } from "../prefs";
+import { command, onMenu, usePrefs } from "../prefs";
 
 interface Props {
   master: Master | null;
@@ -17,6 +18,20 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const { prefs } = usePrefs();
+  const [version, setVersion] = useState("");
+  const [seed, setSeed] = useState<SeedStatus | null>(null);
+  useEffect(() => {
+    void window.look?.version().then(setVersion);
+    call<SeedStatus>("seed_status").then(setSeed, () => setSeed(null));
+  }, []);
+  const sam = !seed
+    ? { tone: "", text: "SAM: checking…" }
+    : !seed.available
+      ? { tone: "off", text: "SAM not installed (Grow still works)" }
+      : seed.state === "error"
+        ? { tone: "bad", text: "SAM could not start" }
+        : { tone: "ok", text: seed.device ? `SAM ready · ${seed.device === "cpu" ? "CPU" : "GPU"}` : "SAM ready" };
 
   useEffect(() => {
     window.settings.get().then((s) => {
@@ -50,47 +65,95 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
 
   return (
     <div className="home">
-      <div className="home-top">
-        <h1>ProLabeller</h1>
-        <span className="spacer" />
-        <button className="ghost" onClick={() => command("tutorial")} title="Guided tour of the editor">
-          <Icon name="tutorial" /> Tutorial
-        </button>
-        <button className="ghost" onClick={() => command("settings")} title="Settings (⌘,)">
-          <Icon name="settings" /> Settings
-        </button>
-      </div>
-      <p className="subtitle">
-        VoTT-compatible labelling for intraoperative video · labelling as <b>{annotator}</b>
-      </p>
-      <div className="home-actions">
-        <button className="big" disabled={busy} onClick={() => setCreating(true)}>
-          <span className="big-title"><Icon name="new-project" /> New project</span>
-          <span>from a folder of videos</span>
-        </button>
-        <button className="big" disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))}>
-          <span className="big-title"><Icon name="open-project" /> Open project</span>
-          <span>select its .vott file</span>
-        </button>
-        <button className="big" onClick={onLabels}>
-          <span className="big-title"><Icon name="labels" /> Labels</span>
-          <span>{master ? `${master.name} · ${Object.keys(master.approaches).join(", ")}` : "import the label master"}</span>
-        </button>
-      </div>
-      {error && <div className="error">{error}</div>}
-      {recent.length > 0 && (
-        <div className="recent">
-          <h2>Recent projects</h2>
-          {recent.map((p) => (
-            <button key={p.folder} className="recent-item" disabled={busy} onClick={() => open(p.folder)} title={p.folder}>
-              <strong><Icon name="folder" /> {p.name}</strong>
-              <span>{p.folder}</span>
-            </button>
-          ))}
+      <div className="home-glow" />
+      <div className="home-inner">
+        <header className="home-head">
+          <img className="home-logo" src={logoMark} alt="" />
+          <div>
+            <h1 className="home-name">ProLabeller</h1>
+            <p className="home-tagline">Labelling software for AI training data</p>
+          </div>
+          <span className="spacer" />
+          <button className="ghost" onClick={() => command("tutorial")} title="Guided tour of the editor">
+            <Icon name="tutorial" /> Tutorial
+          </button>
+          <button className="ghost" onClick={() => command("settings")} title="Settings (⌘,)">
+            <Icon name="settings" /> Settings
+          </button>
+        </header>
+
+        <div className="home-actions">
+          <button className="primary" disabled={busy} onClick={() => setCreating(true)} title="From a folder of videos">
+            <Icon name="new-project" /> New project
+          </button>
+          <button disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))} title="Select its .vott file (⌘O)">
+            <Icon name="open-project" /> Open project…
+          </button>
+          <button onClick={onLabels} title={master ? `${master.name}: ${Object.keys(master.approaches).join(", ")}` : "Import the label master"}>
+            <Icon name="labels" /> Labels
+          </button>
         </div>
-      )}
+        {error && <div className="error">{error}</div>}
+
+        {recent.length > 0 ? (
+          <section className="home-recent">
+            <h2>Recent projects</h2>
+            <div className="home-cards">
+              {recent.slice(0, 6).map((p) => (
+                <ProjectCard key={p.folder} project={p} disabled={busy} previews={prefs.homePreviews} onOpen={() => open(p.folder)} />
+              ))}
+            </div>
+          </section>
+        ) : (
+          <p className="home-empty">No projects yet. Create one from a folder of videos, or open an existing VoTT project.</p>
+        )}
+      </div>
+
+      <footer className="home-foot">
+        <span><i className={`dot ${sam.tone}`} />{sam.text}</span>
+        <span>Labeller <b>{annotator}</b></span>
+        <span>Label master <b>{master ? `${master.name} ${master.version}` : "not imported"}</b></span>
+        <span className="spacer" />
+        <span>Version <b className="num">{version}</b></span>
+      </footer>
       {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>
+  );
+}
+
+function ago(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days < 1 && new Date().getDate() === d.getDate()) return `today, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  if (days < 2) return "yesterday";
+  return d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+
+function ProjectCard({ project: p, disabled, previews, onOpen }: { project: RecentProject; disabled: boolean; previews: boolean; onOpen: () => void }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    if (previews) void window.settings.getThumb(p.folder).then(setThumb);
+  }, [p.folder, previews]);
+  return (
+    <button className="proj-card" disabled={disabled} onClick={onOpen} title={p.folder}>
+      <div className="proj-thumb">
+        {previews && thumb ? <img src={`data:image/jpeg;base64,${thumb}`} alt="" /> : <img className="proj-thumb-mark" src={logoMark} alt="" />}
+      </div>
+      <div className="proj-body">
+        <b>{p.name}</b>
+        <span className="muted">
+          {p.clips !== undefined ? (
+            <>
+              <span className="num">{p.clips}</span> {p.clips === 1 ? "clip" : "clips"}, <span className="num">{p.labelled}</span> labelled frames
+            </>
+          ) : (
+            "open it once to see its numbers"
+          )}
+        </span>
+        <span className="muted">{ago(p.openedAt)}</span>
+      </div>
+    </button>
   );
 }
 

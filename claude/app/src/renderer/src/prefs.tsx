@@ -11,6 +11,7 @@ export interface Prefs {
   reviewOpen: boolean; // review strip open when a project opens
   styleLab: boolean; // show the Style lab button
   tutorialPending: boolean; // start the guided tour at the next editor view
+  homePreviews: boolean; // a small frame of each recent project on Home (stored on this computer only)
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -21,6 +22,7 @@ export const DEFAULT_PREFS: Prefs = {
   reviewOpen: true,
   styleLab: import.meta.env.DEV,
   tutorialPending: true, // first launch
+  homePreviews: true,
 };
 
 const KEY = "prolabeller.prefs";

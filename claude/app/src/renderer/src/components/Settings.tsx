@@ -105,6 +105,10 @@ export function Settings({ onClose, annotator, onAnnotator, master }: Props) {
                   ))}
                 </div>
               </Row>
+              <Row label="Previews on Home" hint="A small frame of each recent project. Hide it when others can see your screen.">
+                <Segmented value={prefs.homePreviews ? "on" : "off"} options={[["on", "Shown"], ["off", "Hidden"]]}
+                  onChange={(v) => set({ homePreviews: v === "on" })} />
+              </Row>
               <Row label="Text size" hint="Also ⌘+ and ⌘− (View menu)">
                 <Segmented value={size} options={TEXT_SIZES.map((s) => [s.id, s.label])}
                   onChange={(id) => {

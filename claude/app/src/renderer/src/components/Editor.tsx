@@ -577,6 +577,19 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
   // ---- propagation (M3) ------------------------------------------------------------
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
 
+  // ---- Home preview: a small copy of the last frame shown, saved when the editor closes --------
+  const lastFrame = useRef(frame);
+  lastFrame.current = frame;
+  const previews = useRef(prefs.homePreviews);
+  previews.current = prefs.homePreviews;
+  useEffect(
+    () => () => {
+      const f = lastFrame.current;
+      if (f && previews.current) void saveThumb(project.folder, f.jpeg_b64);
+    },
+    [project.folder],
+  );
+
   // ---- playback (Space) --------------------------------------------------------------
   // Step to the next frame once the current one is on screen, keeping the pace of fps × speed when decoding allows.
   const lastStep = useRef(0);
@@ -1207,4 +1220,17 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
       )}
     </div>
   );
+}
+
+/** Shrink a frame to a 480 px wide JPEG and keep it as the project's Home preview. */
+async function saveThumb(folder: string, jpegB64: string) {
+  const img = new Image();
+  img.src = `data:image/jpeg;base64,${jpegB64}`;
+  await img.decode();
+  const w = 480;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = Math.round((img.height / img.width) * w);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  await window.settings.setThumb(folder, canvas.toDataURL("image/jpeg", 0.8).split(",")[1]);
 }

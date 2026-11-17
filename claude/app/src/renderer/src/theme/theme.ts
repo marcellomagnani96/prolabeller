@@ -83,6 +83,8 @@ export const ICON_VARIANTS: Record<IconFamily, { id: string; label: string; stro
 const STATUS = { ok: "#3fb950", danger: "#f85149", warn: "#e3b341", todo: "#6b7079" };
 
 export const PALETTES: { id: string; label: string; colors: Colors }[] = [
+  // From the logo (silver PL on black), chosen by the user on 2026-11-17.
+  { id: "silver", label: "Silver", colors: { bg: "#0a0a0b", panel: "#121214", panel2: "#1c1c1f", line: "#2a2a2e", text: "#ececee", muted: "#8e8e95", accent: "#e8e8ea", stage: "#000000", ...STATUS } },
   { id: "graphite", label: "Graphite", colors: { bg: "#1e1f22", panel: "#2b2d31", panel2: "#33363c", line: "#3f434a", text: "#e6e7ea", muted: "#9a9ea6", accent: "#3d8bfd", stage: "#111214", ...STATUS } },
   { id: "apple", label: "Apple dark", colors: { bg: "#1c1c1e", panel: "#262628", panel2: "#3a3a3c", line: "#3d3d40", text: "#f2f2f7", muted: "#98989f", accent: "#0a84ff", stage: "#0e0e10", ok: "#30d158", danger: "#ff453a", warn: "#ffd60a", todo: "#636366" } },
   { id: "midnight", label: "Midnight violet", colors: { bg: "#0f1115", panel: "#161920", panel2: "#1f232c", line: "#2a2f3a", text: "#e8eaf0", muted: "#8b93a3", accent: "#7c6cff", stage: "#08090c", ...STATUS } },
@@ -96,8 +98,8 @@ export const DEFAULT_THEME: Theme = {
   fontNum: "same",
   sizeText: 13,
   sizeNum: 13,
-  colors: PALETTES.find((p) => p.id === "midnight")!.colors, // chosen by the user on 2026-11-17
-  palette: "midnight",
+  colors: PALETTES.find((p) => p.id === "silver")!.colors, // matches the logo (user, 2026-11-17)
+  palette: "silver",
   iconFamily: "lucide",
   iconVariant: "regular",
   iconStroke: 1.75,
@@ -165,6 +167,8 @@ export function applyTheme(t: Theme): void {
     "--muted": c.muted,
     "--accent": c.accent,
     "--on-accent": onColor(c.accent),
+    // A light metallic shading on accent buttons, like the logo's.
+    "--accent-fill": `linear-gradient(180deg, color-mix(in srgb, ${c.accent} 88%, white), color-mix(in srgb, ${c.accent} 80%, black))`,
     "--stage": c.stage,
     "--ok": c.ok,
     "--danger": c.danger,

@@ -3,7 +3,7 @@ import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import type { EngineReply, Master, SecurityToken } from "../shared/types";
 import type { EngineClient } from "./engineClient";
 import { startEngine } from "./engineProcess";
-import { loadSettings, rememberProject, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
+import { getThumb, loadSettings, rememberProject, setThumb, rememberRelink, rememberToken, setAnnotator, setKeymap, setMaster, setPropagateN, setSamSize } from "./settings";
 import { buildMenu } from "./menu";
 import { runSmoke } from "./smoke";
 
@@ -84,7 +84,11 @@ function registerIpc(): void {
   });
 
   ipcMain.handle("settings:get", () => ({ ...loadSettings(), autoOpen: process.env.PROLABELLER_OPEN ?? null }));
-  ipcMain.handle("settings:rememberProject", (_e, folder: string, name: string) => rememberProject(folder, name));
+  ipcMain.handle("settings:rememberProject", (_e, folder: string, name: string, stats?: { clips: number; labelled: number }) =>
+    rememberProject(folder, name, stats));
+  ipcMain.handle("settings:setThumb", (_e, folder: string, jpegB64: string) => setThumb(folder, jpegB64));
+  ipcMain.handle("settings:getThumb", (_e, folder: string) => getThumb(folder));
+  ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.handle("settings:rememberToken", (_e, token: SecurityToken) => rememberToken(token));
   ipcMain.handle("settings:setAnnotator", (_e, initials: string) => setAnnotator(initials));
   ipcMain.handle("settings:setMaster", (_e, master: Master) => setMaster(master));
@@ -106,6 +110,8 @@ app.whenReady().then(() => {
     }
   }).client;
   registerIpc();
+  // Development: show the app icon in the Dock (the packaged app gets it from the bundle).
+  if (!app.isPackaged && process.platform === "darwin") app.dock?.setIcon(join(__dirname, "../../build/icon.png"));
   createWindow();
   buildMenu(() => win);
   if (process.env.PROLABELLER_SMOKE_DIR && win) void runSmoke(win, process.env.PROLABELLER_SMOKE_DIR);

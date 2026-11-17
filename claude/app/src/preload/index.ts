@@ -15,7 +15,9 @@ const dialogs: DialogsApi = {
 
 const settings: SettingsApi = {
   get: () => ipcRenderer.invoke("settings:get"),
-  rememberProject: (folder, name) => ipcRenderer.invoke("settings:rememberProject", folder, name),
+  rememberProject: (folder, name, stats) => ipcRenderer.invoke("settings:rememberProject", folder, name, stats),
+  setThumb: (folder, jpegB64) => ipcRenderer.invoke("settings:setThumb", folder, jpegB64),
+  getThumb: (folder) => ipcRenderer.invoke("settings:getThumb", folder),
   rememberToken: (token: SecurityToken) => ipcRenderer.invoke("settings:rememberToken", token),
   rememberRelink: (folder, videoId, path) => ipcRenderer.invoke("settings:rememberRelink", folder, videoId, path),
   setAnnotator: (initials) => ipcRenderer.invoke("settings:setAnnotator", initials),
@@ -27,6 +29,7 @@ const settings: SettingsApi = {
 
 const look: LookApi = {
   platform: process.platform,
+  version: () => ipcRenderer.invoke("app:version"),
   setVibrancy: (on) => ipcRenderer.invoke("look:setVibrancy", on),
   setTitleBarHeight: (px) => ipcRenderer.invoke("look:setTitleBarHeight", px),
   onFullscreen: (cb) => ipcRenderer.on("look:fullscreen", (_e, on: boolean) => cb(on)),

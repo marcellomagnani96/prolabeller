@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Master, ProjectSummary, SecurityToken } from "../../shared/types";
+import { STATE_TAGGED, type Master, type ProjectSummary, type SecurityToken } from "../../shared/types";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
 import { Labels, Onboarding } from "./components/Labels";
@@ -84,7 +84,8 @@ export function App() {
         }
       }
     }
-    await window.settings.rememberProject(summary.folder, summary.name);
+    const labelled = Object.values(summary.frames).reduce((n, fs) => n + fs.filter((f) => f.state === STATE_TAGGED).length, 0);
+    await window.settings.rememberProject(summary.folder, summary.name, { clips: summary.videos.length, labelled });
     setProject(summary);
   }, []);
 

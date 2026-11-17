@@ -36,7 +36,7 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary { background: var(--accent-fill, var(--accent)); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 
 input {
   font: inherit;
@@ -136,7 +136,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .segmented button { border-radius: 0; margin-left: -1px; }
 .segmented button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 .segmented button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-.segmented button.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent); position: relative; }
+.segmented button.selected { background: var(--accent-fill, var(--accent)); border-color: var(--accent); color: var(--on-accent); position: relative; }
 .annotator { font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; padding: 2px 8px; font-size: 11px; }
 .frame-banner .spacer { flex: 1; }
 .saving { color: var(--muted); font-size: 11px; }
@@ -242,7 +242,7 @@ html.vibrant, html.vibrant body { background: transparent; }
 :root.vibrant { background: transparent; }
 
 /* ---------- Style lab (development only) ---------- */
-.lab-open { position: fixed; right: 16px; bottom: 16px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+.lab-open { position: fixed; right: 16px; bottom: 56px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
 .lab { position: fixed; top: 0; right: 0; bottom: 0; width: 330px; z-index: 50; overflow-y: auto; background: var(--panel-2); border-left: 1px solid var(--line); box-shadow: -10px 0 40px rgba(0,0,0,0.45); padding: 0 14px 14px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; }
 .lab-head { position: sticky; top: 0; display: flex; align-items: center; padding: 12px 0; background: var(--panel-2); z-index: 1; font-size: 14px; }
 .lab section { border-top: 1px solid var(--line); padding: 10px 0; }
@@ -349,3 +349,29 @@ button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: tr
 .tour-card h3 { margin: 4px 0 6px; font-size: 15px; }
 .tour-card p { margin: 0; color: var(--text); line-height: 1.45; }
 .tour-step { color: var(--muted); font-size: 11px; }
+
+/* ---------- Home (M4, logo) ---------- */
+.home { position: relative; max-width: none; padding: 0; display: flex; flex-direction: column; }
+.home-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(900px 480px at 18% -12%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%); }
+.home-inner { position: relative; flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 64px 40px 32px; }
+.home-head { display: flex; align-items: center; gap: 20px; }
+.home-logo { width: 92px; height: auto; display: block; }
+.home-name { margin: 0; font-size: 34px; font-weight: 250; letter-spacing: 0.8px; }
+.home-tagline { margin: 2px 0 0; color: var(--muted); font-weight: 300; letter-spacing: 0.2px; font-size: 1.1em; }
+.home .home-actions { display: flex; gap: 10px; margin: 36px 0 40px; }
+.home-actions button { padding: 9px 16px; font-size: 1.05em; }
+.home-recent h2 { margin: 0 0 14px; font-size: 1em; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.home-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.proj-card { display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: left; background: var(--panel); border-radius: var(--radius-lg); white-space: normal; gap: 0; }
+.proj-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.proj-thumb { aspect-ratio: 16 / 9; background: var(--stage); display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid var(--line); }
+.proj-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.proj-thumb img.proj-thumb-mark { width: 34%; height: auto; object-fit: contain; opacity: 0.18; }
+.proj-body { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px 13px; }
+.proj-body b { font-size: 1.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-body .muted { font-size: 0.92em; }
+.home-empty { color: var(--muted); }
+.home-foot { position: relative; display: flex; gap: 22px; align-items: center; padding: 12px 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.home-foot b { color: var(--text); font-weight: 600; }
+.home-foot .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 7px; background: var(--muted); }
+.home-foot .dot.ok { background: var(--ok); } .home-foot .dot.bad { background: var(--danger); } .home-foot .dot.off { background: var(--warn); }

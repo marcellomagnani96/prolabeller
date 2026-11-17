@@ -135,7 +135,9 @@ export interface SeedStatus {
 
 export interface SettingsApi {
   get(): Promise<AppSettings>;
-  rememberProject(folder: string, name: string): Promise<void>;
+  rememberProject(folder: string, name: string, stats?: { clips: number; labelled: number }): Promise<void>;
+  setThumb(folder: string, jpegB64: string): Promise<void>; // small preview for Home (this computer only)
+  getThumb(folder: string): Promise<string | null>;
   rememberToken(token: SecurityToken): Promise<void>;
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
   setAnnotator(initials: string): Promise<void>;
@@ -146,7 +148,7 @@ export interface SettingsApi {
 }
 
 export interface AppSettings {
-  recentProjects: { folder: string; name: string }[];
+  recentProjects: RecentProject[];
   tokens: SecurityToken[];
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
   annotator: string | null; // initials of the person using this computer
@@ -160,8 +162,18 @@ export interface AppSettings {
 /** Window look (macOS title bar and translucency). */
 export interface LookApi {
   platform: string;
+  version(): Promise<string>;
   setVibrancy(on: boolean): Promise<void>;
   setTitleBarHeight(px: number): Promise<void>;
   onFullscreen(cb: (on: boolean) => void): void;
   onMenu(cb: (id: string) => void): void; // commands from the native menu
+}
+
+/** A project in Home's recent list; stats are those of the last time it was opened. */
+export interface RecentProject {
+  folder: string;
+  name: string;
+  clips?: number;
+  labelled?: number;
+  openedAt?: string; // ISO date
 }
