@@ -1,3 +1,4 @@
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import type { EngineReply, Master, SecurityToken } from "../shared/types";
@@ -108,6 +109,24 @@ function registerIpc(): void {
 
 // Dev/test runs can keep their settings separate from the real ones.
 if (process.env.PROLABELLER_USER_DATA) app.setPath("userData", process.env.PROLABELLER_USER_DATA);
+else if (!app.isPackaged) useDevUserData();
+
+/**
+ * The development app is "ProLabeller Dev", with its own settings folder, so trials never touch the installed app's
+ * settings. The first time, it starts from a copy of the current ones (recent projects, label masters, look, keys).
+ */
+function useDevUserData(): void {
+  app.setName("ProLabeller Dev");
+  const real = join(app.getPath("appData"), "ProLabeller");
+  const dev = join(app.getPath("appData"), "ProLabeller Dev");
+  if (!existsSync(dev) && existsSync(real)) {
+    mkdirSync(dev, { recursive: true });
+    for (const keep of ["settings.json", "thumbs", "Local Storage"]) {
+      if (existsSync(join(real, keep))) cpSync(join(real, keep), join(dev, keep), { recursive: true });
+    }
+  }
+  app.setPath("userData", dev);
+}
 
 app.whenReady().then(() => {
   engine = startEngine((code) => {

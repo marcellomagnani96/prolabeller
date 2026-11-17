@@ -114,7 +114,11 @@ load, a "Retry SAM" button appears in the toolbar. The long-interval warning app
 opens the review on the first suspicious frame.
 
 Per-machine settings (recent projects, VoTT security tokens of projects created here, locations of moved
-videos) live in Electron's userData folder, never in project folders.
+videos) live in Electron's userData folder, never in project folders: `~/Library/Application Support/ProLabeller`
+for the installed app, `…/ProLabeller Dev` for the development app (created the first time as a copy of the
+installed app's settings). On macOS the development app is called **ProLabeller Dev** in the menu bar and the Dock:
+`npm install` runs `scripts/dev-app-name.mjs`, which renames node_modules' `Electron.app` (rerun it by hand with
+`node scripts/dev-app-name.mjs` if the Dock still says Electron).
 
 ### Style lab (M4, temporary)
 In development builds (`npx electron-vite dev`) a **Style lab** button (bottom right) opens a panel to try fonts,
