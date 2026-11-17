@@ -398,7 +398,6 @@ button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: tr
 .master-help { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px 18px 10px; margin: 12px 0 16px; line-height: 1.5; }
 .master-help .master-cols td { padding: 3px 8px; }
 .labels-actions { display: flex; gap: 10px; }
-.home-foot .credit { color: var(--muted); }
 .labels-actions { align-items: center; margin-top: 18px; }
 .labels-list-title { font-size: 1em; color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; margin: 30px 0 10px; }
 .master-row { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); margin-bottom: 10px; }

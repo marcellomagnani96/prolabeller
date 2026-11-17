@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use ProLabeller in your research, please cite it as below."
+title: "ProLabeller"
+abstract: "Labelling software for AI training data, for intraoperative video."
+type: software
+authors:
+  - given-names: Marcello
+    family-names: Magnani
+  - given-names: Luca
+    family-names: Zanuttini
+license: GPL-3.0-only
+repository-code: "https://github.com/marcellomagnani96/prolabeller"
+version: 0.1.0
+date-released: 2026-11-17

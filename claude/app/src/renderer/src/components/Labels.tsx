@@ -79,24 +79,18 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
 
       {help && (
         <div className="master-help">
-          <p>
-            A <b>label master</b> is a file with one row per label. Every project picks one approach from it, so everyone
-            names the same structure the same way. Use Excel or CSV (or JSON, for masters written by a script):
-          </p>
+          <p>A <b>label master</b> is a file with one row per label: Excel, CSV, or JSON for scripts.</p>
           <table className="label-table master-cols">
             <tbody>
-              <tr><td><code>approach</code></td><td>pterional, endoscopic…</td></tr>
-              <tr><td><code>acronym</code></td><td>the name saved with every region and in the exported dataset</td></tr>
-              <tr><td><code>full name</code></td><td>shown when you point at the label</td></tr>
-              <tr><td><code>category</code></td><td>Vessels, Nerves, Dura… (labels are grouped by it)</td></tr>
-              <tr><td><code>color</code></td><td>optional: a name such as red, light blue, dark green, or a code; empty = automatic</td></tr>
-              <tr><td><code>key</code></td><td>optional: 1–9, the default shortcut</td></tr>
+              <tr><td><code>approach</code></td><td>Surgical approach the label belongs to</td></tr>
+              <tr><td><code>acronym</code></td><td>Short name of the structure, used in the exported data</td></tr>
+              <tr><td><code>full name</code></td><td>Complete name of the structure</td></tr>
+              <tr><td><code>category</code></td><td>Group the label appears in</td></tr>
+              <tr><td><code>color</code></td><td>Colour of the label, as a name or a code (optional)</td></tr>
+              <tr><td><code>key</code></td><td>Keyboard shortcut, 1 to 9 (optional)</td></tr>
             </tbody>
           </table>
-          <p>
-            To change a colour, click it in the list below. Every change, here or in the file, makes a new <b>version</b> (a
-            short code); projects made with an older version offer to update when you open them.
-          </p>
+          <p>Click a colour below to change it. Every change makes a new version of the master.</p>
         </div>
       )}
 

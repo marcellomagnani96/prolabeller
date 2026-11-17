@@ -117,16 +117,13 @@ app.whenReady().then(() => {
   registerIpc();
   // Development: show the app icon in the Dock (the packaged app gets it from the bundle).
   if (!app.isPackaged && process.platform === "darwin") app.dock?.setIcon(join(__dirname, "../../build/icon.png"));
-  // ProLabeller → About ProLabeller (licence line to be updated once the licence is chosen).
+  // ProLabeller → About ProLabeller: authors and licence only.
   app.setAboutPanelOptions({
     applicationName: "ProLabeller",
     applicationVersion: app.getVersion(),
-    copyright: "© 2026 Marcello Magnani. All rights reserved.",
+    copyright: "Licensed under the GNU General Public License v3.0",
     authors: ["Marcello Magnani", "Luca Zanuttini"],
-    credits:
-      "Authors: Marcello Magnani, Luca Zanuttini\n\nOriginally developed for the AENEAS Project.\n" +
-      "Staartjes VE, Sarwin G, Carretta A, et al. AENEAS Project: Live Image-Based Navigation and Roadmap Generation in " +
-      "Endoscopic Neurosurgery Using Machine Vision. Oper Neurosurg. 2025;30(1):1-7. doi:10.1227/ons.0000000000001583",
+    credits: "By Marcello Magnani and Luca Zanuttini",
   });
   createWindow();
   buildMenu(() => win);

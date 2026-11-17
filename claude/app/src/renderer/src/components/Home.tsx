@@ -121,7 +121,6 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
         <span>Label master <b>{master ? `${master.name} ${master.version}` : "not imported"}</b></span>
         <span className="spacer" />
         <span className="version">Version <b className="num">{version}</b></span>
-        <span className="credit">Marcello Magnani · Luca Zanuttini</span>
       </footer>
       {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>

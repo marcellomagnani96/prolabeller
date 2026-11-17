@@ -30,4 +30,7 @@ Every result is one folder, `results/<step>/<YYYY-MM-DD>_<test>/`: on top what y
 | `engine/`       | Python engine (VoTT files, video, export, SAM)                         |
 | `docs/`         | VoTT format contract, design specs and implementation plans per milestone |
 
+At the top, besides the two folders, only `LICENSE` (GNU GPL v3.0) and `CITATION.cff` (how to cite): GitHub reads
+them only from there.
+
 Patient data (videos, frames, real projects) never enter git and never live in this folder.
