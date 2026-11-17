@@ -64,7 +64,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
 
       <div className="labels-actions">
         <button className="primary" onClick={importMaster}>
-          <Icon name="import" /> Import label master…
+          <Icon name="import" /> Import label master
         </button>
         <button onClick={() => void saveFile("template")} title="An Excel file with the right columns and a few example rows">
           <Icon name="export" /> Download template
@@ -149,7 +149,7 @@ function MasterRow(p: {
         <span className="muted small">{approaches.map((a) => `${a} ${m.approaches[a].length}`).join(" · ")}</span>
         <div className="master-actions" onClick={(e) => e.stopPropagation()}>
           {!p.inUse && <button className="small" onClick={p.onUse} title="Projects will use this version"><Icon name="accept" /> Use this one</button>}
-          <button className="small ghost" onClick={p.onSave} title="Save as an Excel file, e.g. to share with the team"><Icon name="export" /> Save as Excel…</button>
+          <button className="small ghost" onClick={p.onSave} title="Save as an Excel file, e.g. to share with the team"><Icon name="export" /> Save as Excel</button>
           {!p.inUse && <button className="small ghost" onClick={p.onRemove} title="Remove from this list"><Icon name="reject" /> Remove</button>}
         </div>
       </div>
