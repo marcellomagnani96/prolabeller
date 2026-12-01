@@ -120,6 +120,10 @@ installed app's settings). On macOS the development app is called **ProLabeller 
 `npm install` runs `scripts/dev-app-name.mjs`, which renames node_modules' `Electron.app` (rerun it by hand with
 `node scripts/dev-app-name.mjs` if the Dock still says Electron).
 
+The app's log (engine messages and app errors, with date and time; never images) is
+`~/Library/Logs/ProLabeller/prolabeller.log` (`…/ProLabeller Dev/` in development), opened from Help → Show Log
+Files. Past 5 MB it becomes `prolabeller.old.log`; two files at most.
+
 ### Style lab (M4, temporary)
 In development builds (`npx electron-vite dev`) a **Style lab** button (bottom right) opens a panel to try fonts,
 colours, icons, shapes and layouts live. The look lives in `app/src/renderer/src/theme/theme.ts`.
@@ -127,3 +131,32 @@ Icons are chosen by meaning in `theme/icon-names.json`; after editing it, rebuil
 ```bash
 cd app && node scripts/icons.mjs              # or: node scripts/icons.mjs --find <word> to look up icon names
 ```
+
+### Installer (M4)
+```bash
+cd app && npm run build:engine    # stages the engine in ~/.cache/prolabeller/builds/stage/engine
+```
+It builds a relocatable Python 3.13.9 (from uv) with the engine and the exact versions of `engine/uv.lock`
+(PyTorch for arm64, SAM 2 at the pinned commit, PyAV, OpenCV; no pytest). It needs internet the first time
+(uv downloads Python and the packages); the next runs use uv's cache. The Python bytecode is precompiled (the signed app must never write into itself). The result is about 1.1 GB.
+
+```bash
+cd app && npm run dist            # builds ~/.cache/prolabeller/builds/<version>/ProLabeller-<version>.dmg
+```
+`npm run dist` does everything in one go: engine staging (the step above), third-party licences, the electron-vite
+build, and electron-builder. The installer is for Macs with an M chip, macOS 14 (Sonoma) or later (`MIN_MACOS` in `app/scripts/lib/paths.mjs`; the build fails if a staged wheel needs a newer macOS), with an ad-hoc signature
+(no Apple Developer certificate: on first opening, System Settings → Privacy & Security → Open Anyway). It needs
+the two SAM weights in `~/.cache/prolabeller/models` (see "SAM weights (dev)"); internet only the first time
+(Python, packages and the Electron zip are downloaded once). The unpacked app is next to the dmg, in
+`mac-arm64/ProLabeller.app`. The big files (engine, installer) stay outside the repo; the only thing written inside it is
+the git-ignored `app/out/` of the electron-vite build.
+
+```bash
+cd app && npm run deliver         # copies the checked dmg to ../human/results/package/<date>_<version>/ with release-notes.md
+```
+Run it after the checks. It keeps only the latest version in `human/results/package/` (the folder is on the
+iCloud-synced Desktop, which is intended: it is what the user sends to colleagues). The dmg is git-ignored, never
+committed. It ends by printing a `gh release create v<version> …` command that archives the dmg and the notes in
+GitHub Releases: run it only with the user's OK, and only after `main` is pushed to the private repo. The text of
+the notes is `app/scripts/release-notes.md` (`{version}` is replaced); the install guide in the root `README.md`
+repeats it, so edit both together.

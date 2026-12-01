@@ -17,9 +17,9 @@ senza installare Python, `uv`, modelli o altro, anche senza internet. Oggi l'app
 | Aggiornamenti | A mano: nuovo `.dmg` installato sopra il vecchio; progetti e impostazioni restano. |
 | Distribuzione | Ai colleghi: link a un file condiviso (Drive/OneDrive). Archivio: ogni versione anche nelle Releases del repo GitHub privato, pubblicata solo con l'OK dell'utente ogni volta. |
 | Dove finisce il file | Solo l'ultima versione consegnata in `human/results/package/<YYYY-MM-DD>_<versione>/`; alla successiva la precedente si cancella (resta su GitHub). Le build di prova in `~/.cache/prolabeller/builds`, fuori da iCloud. |
-| Licenze di terzi | Bottone "Third-party licences" nel pannello About, che apre l'elenco completo. |
+| Licenze di terzi | Voce "Third-Party Licences…" sotto About nel menu ProLabeller, che apre l'elenco completo. |
 | Problemi dei colleghi | Help → "Show log files" apre la cartella del log; il collega manda il file. |
-| Istruzioni | In inglese nel README della pagina GitHub e nelle note della release: installare, "Apri comunque", dove è il log. Requisiti: Mac con chip M, macOS 12.3 o successivo, ~2,5 GB liberi. |
+| Istruzioni | In inglese nel README della pagina GitHub e nelle note della release: installare, "Apri comunque", dove è il log. Requisiti: Mac con chip M, macOS 14 (Sonoma) o successivo (corretto il 2026-11-17: PyTorch 2.15 richiede macOS 14), ~2,5 GB liberi. |
 | Prova prima di consegnare | Verifica di Claude sul Mac dell'utente come fosse nuovo (app dal `.dmg`, senza cartelle del codice, `uv` né cache), poi **un** collega pilota, poi gli altri. |
 | App di sviluppo | Si chiama "ProLabeller Dev" e ha impostazioni sue (fatto il 2026-11-17, commit d9af45f): l'app installata usa `~/Library/Application Support/ProLabeller`. |
 | Dopo | Prova SAM sul Neural Engine (Core ML), poi Windows. |
@@ -28,15 +28,18 @@ senza installare Python, `uv`, modelli o altro, anche senza internet. Oggi l'app
 
 **Costruzione** (`claude/app`, un comando: `npm run dist`).
 1. `electron-vite build` (come oggi).
-2. Motore Python: uno script prepara `build/engine/` con un Python autonomo (python-build-standalone, installato da
-   `uv python install`, versione fissata), un ambiente virtuale non modificabile con il pacchetto `prolabeller`
-   installato **come pacchetto normale** (non in modalità sviluppo) e le sue dipendenze bloccate da `uv.lock`
-   (PyTorch per Mac arm64, SAM 2 al commit fissato, PyAV, OpenCV…). Niente pytest né altri strumenti di sviluppo.
-3. Pesi: copiati da `~/.cache/prolabeller/models` in `build/models/`; se mancano la costruzione si ferma con un
-   messaggio chiaro (non li scarica).
+2. Motore Python: uno script prepara `~/.cache/prolabeller/builds/stage/engine/` copiandovi il Python autonomo
+   (python-build-standalone, installato da `uv python install`, versione fissata) e installando i pacchetti
+   direttamente al suo interno: le dipendenze bloccate da `uv.lock` (PyTorch per Mac arm64, SAM 2 al commit fissato,
+   PyAV, OpenCV…) e il pacchetto `prolabeller` **come pacchetto normale** (non in modalità sviluppo). Niente ambiente
+   virtuale, perché un venv contiene percorsi assoluti e si rompe quando l'app viene spostata; niente pytest né altri
+   strumenti di sviluppo. Il bytecode è precompilato (a hash, mai controllato), così l'app firmata non scrive mai dentro
+   di sé.
+3. Pesi: letti da `~/.cache/prolabeller/models` e copiati da electron-builder in `Contents/Resources/models/`; se
+   mancano o sono troncati la costruzione si ferma con un messaggio chiaro (non li scarica).
 4. Licenze: uno script raccoglie i testi di licenza dei pacchetti Python (cartelle `*.dist-info`), dei pacchetti npm
    che finiscono nell'app (React, caratteri OFL, icone), di Electron/Chromium, di SAM 2 (Apache-2.0 con NOTICE) e di
-   FFmpeg dentro PyAV (LGPL) in `build/THIRD-PARTY-NOTICES.txt`.
+   FFmpeg dentro PyAV (LGPL) in `~/.cache/prolabeller/builds/stage/THIRD-PARTY-NOTICES.txt`.
 5. `electron-builder` impacchetta tutto: `engine/`, `models/` e le licenze vanno in `Contents/Resources/` (fuori
    dall'archivio asar, perché sono eseguibili e file grandi). Firma ad hoc (quella automatica, obbligatoria sui chip M),
    nessuna notarizzazione. Uscita in `~/.cache/prolabeller/builds/<versione>/`.
@@ -53,8 +56,7 @@ vecchio diventa `prolabeller.old.log` (se ne tengono due). Help → "Show log fi
 Nel log non finiscono immagini né dati dei pazienti: solo i messaggi che oggi vanno nel terminale (che possono
 contenere percorsi di file, come oggi).
 
-**About.** Il pannello About resta (autori e licenza GPL) e prende un bottone "Third-party licences" che apre
-`THIRD-PARTY-NOTICES.txt` in una finestra di testo dell'app.
+**Licenze di terzi.** Il pannello About del Mac è una finestra di sistema e non può avere bottoni: la voce "Third-Party Licences…" sta nel menu ProLabeller subito sotto "About ProLabeller" e apre `THIRD-PARTY-NOTICES.txt` in una finestra dell'app.
 
 **Consegna.** Uno script copia il `.dmg` controllato in `human/results/package/<data>_<versione>/` (cancellando la
 versione precedente lì) e prepara le note della release; la pubblicazione su GitHub (`gh release create` sul repo

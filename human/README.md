@@ -17,9 +17,11 @@ The project folder has two folders (layout decided on 2026-11-14):
 | `references/`   | Protocol (`Protocollo Parte B.pdf`), the label lists (`labels-master*.xlsx`) and the logo (`logo/`) |
 | `mockups/`      | Visual trials to choose from (logo and Home, 2026-11-17)               |
 | `results/`      | Created when a run produces something to look at (benchmarks, builds)  |
+| `results/package/<date>_<version>/` | The installer (`.dmg`) to send to colleagues, with its release notes: only the latest, older versions are in GitHub Releases |
 
 Every result is one folder, `results/<step>/<YYYY-MM-DD>_<test>/`: on top what you open first
 (figures, reports, the built app), and `data/` for numbers and logs read by Claude.
+Installers (`.dmg`) are never committed: they stay out of git and `results/package/` holds only the latest.
 
 ## claude/
 
