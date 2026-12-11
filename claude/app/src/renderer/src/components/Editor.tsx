@@ -31,6 +31,7 @@ import { frameCount, indexToTime, neighbourTagged, timeToIndex } from "../timeli
 import { useFrame } from "../useFrame";
 import { ClipList } from "./ClipList";
 import { FrameCanvas, type CanvasSeedInput, type Tool } from "./FrameCanvas";
+import { masterFor } from "../../../shared/masters";
 import { ApproachDialog, MasterUpdateDialog } from "./Labels";
 import { PropagationBar } from "./PropagationBar";
 import { ConfirmDialog, ProgressDialog, StructuresDialog } from "./PropagationDialogs";
@@ -48,7 +49,7 @@ import { onColor } from "../theme/theme";
 interface Props {
   project: ProjectSummary;
   setProject: Dispatch<SetStateAction<ProjectSummary | null>>;
-  master: Master | null;
+  masters: Master[]; // the label lists kept on this computer
   annotator: string;
   onClose: () => void;
 }
@@ -60,7 +61,7 @@ const NO_REGIONS: Region[] = [];
 
 const NEW_TAG_COLORS = ["#00b7eb", "#ffb900", "#b146c2", "#00cc6a", "#ff8c00", "#4f6bed", "#e3008c", "#00b294"];
 
-export function Editor({ project, setProject, master, annotator, onClose }: Props) {
+export function Editor({ project, setProject, masters, annotator, onClose }: Props) {
   const { theme } = useTheme();
   const { prefs } = usePrefs();
   const { keys, keyOf } = useCommandKeys();
@@ -163,6 +164,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     setFilter("all");
   }, [videoId]);
 
+  // The list this project was created with (a newer version of it, if one was imported since).
+  const master = useMemo(() => masterFor(masters, project), [masters, project]);
   const masterTags = master && project.approach ? master.approaches[project.approach] ?? null : null;
   // Personal shortcuts are per approach (or per project folder when it has none).
   const keyScope = project.approach ?? `project:${project.folder}`;
@@ -382,10 +385,10 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     }
   }
 
-  async function chooseApproach(approach: string, note?: string) {
+  async function chooseApproach(approach: string, list: Master, note?: string) {
     setApproachAsked(true);
     try {
-      const r = await call<{ summary: ProjectSummary; report: MasterReport }>("set_project_approach", { approach, master });
+      const r = await call<{ summary: ProjectSummary; report: MasterReport }>("set_project_approach", { approach, master: list });
       setProject(r.summary);
       const extra = r.report.extra.length ? `\n⚠ Not in the master: ${r.report.extra.join(", ")}` : "";
       setToast({
@@ -396,22 +399,23 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
     }
   }
 
-  // The project was set up with an older label master than the one imported on this computer:
+  // The project was set up with an older version of its label list than the one on this computer:
   // offer to bring it up to date (only once per opening; never renames or removes tags).
   useEffect(() => {
-    if (masterChecked.current || !master || !project.approach || !project.master) return;
-    if (project.master.version === master.version) return;
-    masterChecked.current = true;
+    if (masterChecked.current || !project.approach || !project.master) return;
     const approach = project.approach;
-    if (!master.approaches[approach]) {
-      setToast({ text: `⚠ The label master on this computer has no "${approach}" approach: labels left as they are.`, error: true });
+    if (!master) {
+      masterChecked.current = true;
+      setToast({ text: `⚠ No label list on this computer has the "${approach}" approach: import it from Home → Labels.`, error: true });
       return;
     }
+    if (project.master.name === master.name && project.master.version === master.version) return;
+    masterChecked.current = true;
     call<MasterReport>("preview_master", { approach, master })
       .then((r) => {
         if (r.added.length || r.recolored.length) setMasterUpdate(r);
         // Nothing changes in the project (e.g. only categories or keys changed): just record the new version.
-        else void chooseApproach(approach, `Label master updated to ${master.version}: no label changes in this project.`);
+        else void chooseApproach(approach, master, `Label list updated to ${master.version}: no label changes in this project.`);
       })
       .catch(handleError);
   }, [master, project.approach, project.master, handleError]);
@@ -1151,8 +1155,8 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
         }
       />
 
-      {master && !project.approach && !approachAsked && (
-        <ApproachDialog master={master} onChoose={chooseApproach} onSkip={() => setApproachAsked(true)} />
+      {masters.length > 0 && !project.approach && !approachAsked && (
+        <ApproachDialog masters={masters} onChoose={(a, m) => void chooseApproach(a, m)} onSkip={() => setApproachAsked(true)} />
       )}
       {masterUpdate && master && project.master && project.approach && (
         <MasterUpdateDialog
@@ -1162,7 +1166,7 @@ export function Editor({ project, setProject, master, annotator, onClose }: Prop
           report={masterUpdate}
           onUpdate={() => {
             setMasterUpdate(null);
-            void chooseApproach(project.approach!);
+            void chooseApproach(project.approach!, master);
           }}
           onSkip={() => setMasterUpdate(null)}
         />

@@ -1,3 +1,4 @@
+import { approachChoices } from "../../../shared/masters";
 import { useEffect, useRef, useState } from "react";
 import type { AppSettings, Master, ProjectSummary, RecentProject, SecurityToken, SeedStatus } from "../../../shared/types";
 import logoMark from "../assets/logo-mark.png";
@@ -6,14 +7,14 @@ import { Icon } from "../theme/Icon";
 import { command, onMenu, usePrefs } from "../prefs";
 
 interface Props {
-  master: Master | null;
+  masters: Master[];
   annotator: string;
   onOpened: (summary: ProjectSummary) => void;
   onCreated: (summary: ProjectSummary, token: SecurityToken) => void;
   onLabels: () => void;
 }
 
-export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props) {
+export function Home({ masters, annotator, onOpened, onCreated, onLabels }: Props) {
   const [recent, setRecent] = useState<AppSettings["recentProjects"]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,7 +96,7 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
           <button disabled={busy} onClick={async () => open(await window.dialogs.openProject("Open a VoTT project (.vott file)"))} title="Select its .vott file (⌘O)">
             <Icon name="open-project" /> Open project…
           </button>
-          <button className="labels-btn" onClick={onLabels} title={master ? `${master.name}: ${Object.keys(master.approaches).join(", ")}` : "Import the label master"}>
+          <button className="labels-btn" onClick={onLabels} title={masters.length ? masters.map((m) => `${m.name}: ${Object.keys(m.approaches).join(", ")}`).join("\n") : "Import a label list"}>
             <Icon name="labels" /> Labels
           </button>
         </div>
@@ -118,11 +119,11 @@ export function Home({ master, annotator, onOpened, onCreated, onLabels }: Props
       <footer className="home-foot">
         <span className="sam-status" title={sam.tip}><i className={`dot ${sam.tone}`} />{sam.text}</span>
         <span>Labeller <b>{annotator}</b></span>
-        <span>Label master <b>{master ? `${master.name} ${master.version}` : "not imported"}</b></span>
+        <span>Label lists <b>{masters.length || "none"}</b></span>
         <span className="spacer" />
         <span className="version">Version <b className="num">{version}</b></span>
       </footer>
-      {creating && <NewProjectDialog master={master} onCancel={() => setCreating(false)} onCreated={onCreated} />}
+      {creating && <NewProjectDialog masters={masters} onCancel={() => setCreating(false)} onCreated={onCreated} />}
     </div>
   );
 }
@@ -164,19 +165,20 @@ function ProjectCard({ project: p, disabled, previews, onOpen }: { project: Rece
 }
 
 function NewProjectDialog({
-  master,
+  masters,
   onCancel,
   onCreated,
 }: {
-  master: Master | null;
+  masters: Master[];
   onCancel: () => void;
   onCreated: (summary: ProjectSummary, token: SecurityToken) => void;
 }) {
   const [name, setName] = useState("");
   const [source, setSource] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const approaches = master ? Object.keys(master.approaches) : [];
-  const [approach, setApproach] = useState<string>(approaches[0] ?? "");
+  const choices = approachChoices(masters);
+  const [choice, setChoice] = useState<string>(choices[0]?.key ?? ""); // "" = no labels
+  const picked = choices.find((c) => c.key === choice);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -188,7 +190,7 @@ function NewProjectDialog({
         name: name.trim(),
         source_dir: source,
         target_dir: target,
-        ...(approach ? { approach, master } : {}),
+        ...(picked ? { approach: picked.approach, master: picked.master } : {}),
       });
       onCreated(r.summary, r.token);
     } catch (e) {
@@ -224,17 +226,16 @@ function NewProjectDialog({
           </div>
         </label>
         <label>
-          Surgical approach
-          {master ? (
-            <select value={approach} onChange={(e) => setApproach(e.target.value)}>
-              {approaches.map((a) => (
-                <option key={a} value={a}>
-                  {a} ({master.approaches[a].length} labels)
-                </option>
+          Labels (surgical approach)
+          {choices.length ? (
+            <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+              {choices.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
               ))}
+              <option value="">No labels for now</option>
             </select>
           ) : (
-            <span className="hint">No label master imported (Home → Labels): the project starts without tags.</span>
+            <span className="hint">No label list imported (Home → Labels): the project starts without tags.</span>
           )}
         </label>
         <p className="hint">All videos in the source folder become clips of the project. Frame extraction rate: 15 fps.</p>

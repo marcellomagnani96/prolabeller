@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STATE_TAGGED, type Master, type ProjectSummary, type SecurityToken } from "../../shared/types";
+import { storedMasters } from "../../shared/masters";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
 import { Labels } from "./components/Labels";
@@ -18,7 +19,8 @@ export function App() {
   const [project, setProject] = useState<ProjectSummary | null>(null);
   const [token, setToken] = useState<SecurityToken | null>(null);
   const [annotator, setAnnotator] = useState<string | null | undefined>(undefined); // undefined = loading
-  const [master, setMaster] = useState<Master | null>(null);
+  const [masters, setMasters] = useState<Master[]>([]); // the label lists kept on this computer
+  const reloadMasters = useCallback(async () => setMasters(storedMasters(await window.settings.get()).map((m) => m.master)), []);
   const [page, setPage] = useState<"home" | "labels">("home");
   const [panel, setPanel] = useState<"settings" | "shortcuts" | null>(null);
   const [settingsAt, setSettingsAt] = useState<Section>("appearance");
@@ -70,7 +72,7 @@ export function App() {
   useEffect(() => {
     window.settings.get().then((s) => {
       setAnnotator(s.annotator);
-      setMaster(s.master);
+      setMasters(storedMasters(s).map((m) => m.master));
     });
   }, []);
 
@@ -108,15 +110,15 @@ export function App() {
     <>
       {!project && <div className="drag-strip" />}
       {project ? (
-        <Editor project={project} setProject={setProject} master={master} annotator={annotator ?? ""} onClose={() => setProject(null)} />
+        <Editor project={project} setProject={setProject} masters={masters} annotator={annotator ?? ""} onClose={() => setProject(null)} />
       ) : page === "labels" ? (
-        <Labels master={master} onMaster={setMaster} onBack={() => setPage("home")} />
+        <Labels onChange={reloadMasters} onBack={() => setPage("home")} />
       ) : (
-        <Home master={master} annotator={annotator ?? ""} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
+        <Home masters={masters} annotator={annotator ?? ""} onOpened={opened} onCreated={created} onLabels={() => setPage("labels")} />
       )}
       {token && <TokenNotice token={token} onClose={() => setToken(null)} />}
       {panel === "settings" && (
-        <Settings onClose={() => setPanel(null)} annotator={annotator} master={master} initialSection={settingsAt}
+        <Settings onClose={() => setPanel(null)} annotator={annotator} masters={masters} initialSection={settingsAt}
           onAnnotator={async (initials) => {
             await window.settings.setAnnotator(initials);
             setAnnotator(initials.toUpperCase());

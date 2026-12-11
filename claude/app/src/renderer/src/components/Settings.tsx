@@ -24,7 +24,7 @@ interface Props {
   onClose: () => void;
   annotator: string | null;
   onAnnotator: (initials: string) => void;
-  master: Master | null;
+  masters: Master[];
   initialSection?: Section;
 }
 
@@ -50,7 +50,7 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-export function Settings({ onClose, annotator, onAnnotator, master, initialSection = "appearance" }: Props) {
+export function Settings({ onClose, annotator, onAnnotator, masters, initialSection = "appearance" }: Props) {
   const { theme, setTheme } = useTheme();
   const { prefs, setPrefs } = usePrefs();
   const [section, setSection] = useState<Section>(initialSection);
@@ -202,8 +202,8 @@ export function Settings({ onClose, annotator, onAnnotator, master, initialSecti
                 <input value={initials} maxLength={4} onChange={(e) => setInitials(e.target.value.toUpperCase())}
                   onBlur={() => initials.trim() && onAnnotator(initials.trim())} style={{ width: 80 }} />
               </Row>
-              <Row label="Label master" hint="Manage it from Home → Labels">
-                <span>{master ? `${master.name} · ${master.version}` : "not imported"}</span>
+              <Row label="Label lists" hint="Manage them from Home → Labels">
+                <span>{masters.length ? masters.map((m) => m.name).join(", ") : "none imported"}</span>
               </Row>
             </>
           )}

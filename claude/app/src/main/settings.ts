@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
+import { storedMasters } from "../shared/masters";
 import type { AppSettings, Master, SecurityToken } from "../shared/types";
 
 const MAX_RECENT = 10;
@@ -53,12 +54,12 @@ export function setAnnotator(initials: string): void {
   save(s);
 }
 
-export function setMaster(master: Master, origin = "imported"): void {
+/** Keep a label list; a list with the same name (a newer version of the same file) is replaced. */
+export function addMaster(master: Master, origin = "imported"): void {
   const s = loadSettings();
-  const list = s.masters ?? (s.master ? [{ master: s.master, addedAt: null, origin: "imported" }] : []);
-  const known = list.find((m) => m.master.version === master.version);
-  s.masters = known ? list : [{ master, addedAt: new Date().toISOString(), origin }, ...list].slice(0, 30);
-  s.master = master;
+  const others = storedMasters(s).filter((m) => m.master.name !== master.name);
+  s.masters = [{ master, addedAt: new Date().toISOString(), origin }, ...others];
+  s.master = null; // no list is "in use" any more: each project uses its own
   save(s);
 }
 
@@ -95,10 +96,10 @@ export function getThumb(folder: string): string | null {
   return existsSync(f) ? readFileSync(f).toString("base64") : null;
 }
 
-/** Remove a master from the list (never the one in use). */
-export function removeMaster(version: string): void {
+/** Remove a label list. Projects that used it keep their tags; they are just no longer grouped. */
+export function removeMaster(name: string): void {
   const s = loadSettings();
-  if (s.master?.version === version) return;
-  s.masters = (s.masters ?? []).filter((m) => m.master.version !== version);
+  s.masters = storedMasters(s).filter((m) => m.master.name !== name);
+  s.master = null;
   save(s);
 }

@@ -142,8 +142,8 @@ export interface SettingsApi {
   rememberToken(token: SecurityToken): Promise<void>;
   rememberRelink(projectFolder: string, videoId: string, path: string): Promise<void>;
   setAnnotator(initials: string): Promise<void>;
-  setMaster(master: Master, origin?: string): Promise<void>; // makes it the one in use and keeps it in the list
-  removeMaster(version: string): Promise<void>;
+  addMaster(master: Master, origin?: string): Promise<void>; // keeps it; replaces the list with the same name
+  removeMaster(name: string): Promise<void>;
   setKeymap(scope: string, keymap: Record<string, string>): Promise<void>;
   setSamSize(size: string): Promise<void>;
   setPropagateN(n: number): Promise<void>;
@@ -154,8 +154,8 @@ export interface AppSettings {
   tokens: SecurityToken[];
   relinks: Record<string, Record<string, string>>; // project folder -> video id -> local path
   annotator: string | null; // initials of the person using this computer
-  master: Master | null; // the label master in use on this computer
-  masters?: StoredMaster[]; // every master imported or edited here, newest first (the one in use included)
+  master: Master | null; // old settings only: the list that was "in use" (see shared/masters.ts)
+  masters?: StoredMaster[]; // the label lists kept on this computer, newest first (read them with storedMasters)
   keymaps: Record<string, Record<string, string>>; // approach -> key "1".."9" -> tag (personal shortcuts)
   samSize?: string; // SAM size chosen on this computer ("auto" by default)
   propagateN?: number; // N frames for P / Shift+P (10 by default)

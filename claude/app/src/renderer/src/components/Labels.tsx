@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { Master, MasterReport, StoredMaster } from "../../../shared/types";
+import { approachChoices, storedMasters } from "../../../shared/masters";
 import { call } from "../engine";
 import { Icon } from "../theme/Icon";
 
-/** The "Labels" section: import label masters, see the uploaded ones, recolour labels. */
-export function Labels({ master, onMaster, onBack }: { master: Master | null; onMaster: (m: Master) => void; onBack: () => void }) {
+/** The "Labels" section: import label lists (one per file), see them, recolour labels. Each project picks its list when created. */
+export function Labels({ onChange, onBack }: { onChange: () => void; onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [list, setList] = useState<StoredMaster[]>([]);
   const [help, setHelp] = useState(false);
   const [open, setOpen] = useState<string | null>(null); // every master starts collapsed
 
-  const reload = () => window.settings.get().then((s) => setList(s.masters ?? (s.master ? [{ master: s.master, addedAt: null, origin: "imported" }] : [])));
+  const reload = () => window.settings.get().then((s) => setList(storedMasters(s)));
   useEffect(() => void reload(), []);
 
   async function use(m: Master, origin?: string) {
-    await window.settings.setMaster(m, origin);
-    onMaster(m);
-    setOpen(m.version);
+    await window.settings.addMaster(m, origin); // a list with the same name is replaced by this version
+    onChange();
+    setOpen(m.name);
     await reload();
   }
 
@@ -48,7 +49,7 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
 
   async function recolor(m: Master, approach: string, acronym: string, color: string) {
     try {
-      // A new colour is a new version: it becomes the one in use, and projects offer to update when opened.
+      // A new colour is a new version of the list: projects using it offer to update when opened.
       await use(await call<Master>("recolor_master", { master: m, approach, acronym, color }), "edited in ProLabeller");
       setError(null);
     } catch (e) {
@@ -60,11 +61,11 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
     <div className="home labels-page">
       <button className="small" onClick={onBack}><Icon name="home" /> Home</button>
       <h1>Labels</h1>
-      <p className="subtitle">The structures you can label, one list per surgical approach.</p>
+      <p className="subtitle">The structures you can label. Import as many lists as you need: each new project picks one.</p>
 
       <div className="labels-actions">
         <button className="primary" onClick={importMaster}>
-          <Icon name="import" /> Import label master
+          <Icon name="import" /> Import label list
         </button>
         <button onClick={() => void saveFile("template")} title="An Excel file with the right columns and a few example rows">
           <Icon name="export" /> Download template
@@ -90,16 +91,18 @@ export function Labels({ master, onMaster, onBack }: { master: Master | null; on
               <tr><td><code>key</code></td><td>Keyboard shortcut, 1 to 9 (optional)</td></tr>
             </tbody>
           </table>
-          <p>Click a colour below to change it. Every change makes a new version of the master.</p>
+          <p>Each file you import is one list, named after the file. Importing a file with the same name again
+            replaces that list with the new version. When you create a project you choose which list and approach it uses.</p>
+          <p>Click a colour below to change it. Every change makes a new version of the list.</p>
         </div>
       )}
 
-      <h2 className="labels-list-title">Uploaded label masters</h2>
+      <h2 className="labels-list-title">Label lists on this computer</h2>
       {list.length === 0 && <p className="muted">None yet. Import one, or start from the template.</p>}
       {list.map((s) => (
-        <MasterRow key={s.master.version} stored={s} inUse={s.master.version === master?.version} open={open === s.master.version}
-          onToggle={() => setOpen(open === s.master.version ? null : s.master.version)}
-          onUse={() => void use(s.master)} onRemove={async () => (await window.settings.removeMaster(s.master.version), await reload())}
+        <MasterRow key={s.master.name} stored={s} open={open === s.master.name}
+          onToggle={() => setOpen(open === s.master.name ? null : s.master.name)}
+          onRemove={async () => (await window.settings.removeMaster(s.master.name), onChange(), await reload())}
           onSave={() => void saveFile(s.master)} onRecolor={(a, acr, c) => void recolor(s.master, a, acr, c)} />
       ))}
     </div>
@@ -128,7 +131,7 @@ function ColorPick({ color, disabled, onPick }: { color: string; disabled: boole
 }
 
 function MasterRow(p: {
-  stored: StoredMaster; inUse: boolean; open: boolean; onToggle: () => void; onUse: () => void; onRemove: () => void;
+  stored: StoredMaster; open: boolean; onToggle: () => void; onRemove: () => void;
   onSave: () => void; onRecolor: (approach: string, acronym: string, color: string) => void;
 }) {
   const m = p.stored.master;
@@ -140,7 +143,7 @@ function MasterRow(p: {
       <div className="master-head" onClick={p.onToggle}>
         <Icon name={p.open ? "collapse" : "prop-forward"} />
         <div className="master-title">
-          <b>{m.name}</b> {p.inUse && <span className="in-use">In use</span>}
+          <b>{m.name}</b>
           <div className="muted small">
             version <code>{m.version}</code> · {p.stored.origin === "imported" ? `from ${m.source}` : p.stored.origin}
             {added && ` · ${added}`}
@@ -148,9 +151,8 @@ function MasterRow(p: {
         </div>
         <span className="muted small">{approaches.map((a) => `${a} ${m.approaches[a].length}`).join(" · ")}</span>
         <div className="master-actions" onClick={(e) => e.stopPropagation()}>
-          {!p.inUse && <button className="small" onClick={p.onUse} title="Projects will use this version"><Icon name="accept" /> Use this one</button>}
           <button className="small ghost" onClick={p.onSave} title="Save as an Excel file, e.g. to share with the team"><Icon name="export" /> Save as Excel</button>
-          {!p.inUse && <button className="small ghost" onClick={p.onRemove} title="Remove from this list"><Icon name="reject" /> Remove</button>}
+          <button className="small ghost" onClick={p.onRemove} title="Remove this list from this computer (projects keep their tags)"><Icon name="reject" /> Remove</button>
         </div>
       </div>
       {p.open && (
@@ -172,8 +174,8 @@ function MasterRow(p: {
               {m.approaches[approach].map((t) => (
                 <tr key={t.acronym}>
                   <td>
-                    <label className="swatch-pick" title={p.inUse ? "Click to change the colour" : "Use this version to change its colours"}>
-                      <ColorPick color={t.color} disabled={!p.inUse} onPick={(c) => p.onRecolor(approach, t.acronym, c)} />
+                    <label className="swatch-pick" title="Click to change the colour">
+                      <ColorPick color={t.color} disabled={false} onPick={(c) => p.onRecolor(approach, t.acronym, c)} />
                     </label>
                   </td>
                   <td><b>{t.acronym}</b></td>
@@ -190,37 +192,36 @@ function MasterRow(p: {
   );
 }
 
-/** Ask once which approach a project uses; its labels then appear in the tag panel. */
+/** Ask once which list and approach a project uses; its labels then appear in the tag panel. */
 export function ApproachDialog({
-  master,
+  masters,
   onChoose,
   onSkip,
 }: {
-  master: Master;
-  onChoose: (approach: string) => void;
+  masters: Master[];
+  onChoose: (approach: string, master: Master) => void;
   onSkip: () => void;
 }) {
-  const names = Object.keys(master.approaches);
-  const [approach, setApproach] = useState(names[0]);
+  const choices = approachChoices(masters);
+  const [key, setKey] = useState(choices[0].key);
+  const picked = choices.find((c) => c.key === key) ?? choices[0];
   return (
     <div className="modal-backdrop">
       <div className="modal">
         <h2>Which surgical approach is this video?</h2>
         <p>
-          ProLabeller will add the approach's labels from the master ({master.name}, {master.version}) and use the
-          master colours. Existing tags are never renamed or removed.
+          ProLabeller will add the labels of the approach you choose, with the list's colours. Existing tags are never
+          renamed or removed.
         </p>
-        <select value={approach} onChange={(e) => setApproach(e.target.value)}>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n} ({master.approaches[n].length} labels)
-            </option>
+        <select value={key} onChange={(e) => setKey(e.target.value)}>
+          {choices.map((c) => (
+            <option key={c.key} value={c.key}>{c.label}</option>
           ))}
         </select>
         <div className="modal-buttons">
           <button onClick={onSkip}><Icon name="skip" /> Not now</button>
-          <button className="primary" onClick={() => onChoose(approach)}>
-            <Icon name="accept" /> Use {approach}
+          <button className="primary" onClick={() => onChoose(picked.approach, picked.master)}>
+            <Icon name="accept" /> Use {picked.approach}
           </button>
         </div>
       </div>
@@ -249,10 +250,10 @@ export function MasterUpdateDialog({
   return (
     <div className="modal-backdrop">
       <div className="modal">
-        <h2>The label master has been updated</h2>
+        <h2>The label list has been updated</h2>
         <p>
-          This project was set up with master version <code>{from}</code>; this computer has <code>{master.version}</code>{" "}
-          ({master.name}). Updating the project ({approach}) would:
+          This project was set up with version <code>{from}</code> of its label list; this computer has{" "}
+          <code>{master.version}</code> ({master.name}). Updating the project ({approach}) would:
         </p>
         <ul>
           {report.added.length > 0 && (
