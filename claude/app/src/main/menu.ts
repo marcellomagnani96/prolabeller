@@ -1,6 +1,8 @@
 // The macOS menu bar (also the window menu on Windows). Every item sends a command to the page, which runs the
 // same code as the matching button. Single-key shortcuts (S, P, Space, Enter…) are shown but not registered here
 // (registerAccelerator: false): the page keeps handling the keyboard, so nothing runs twice and typing is unaffected.
+// macOS ignores registerAccelerator and still sends a key the page did not take (a letter typed in a text field) to
+// the menu: such an item therefore runs only from a click, never from the key (the page already had its turn).
 // The keys of the editor's commands can be changed in Settings → Keyboard: the page sends them (setMenuKeys) and the
 // menu is rebuilt with them; the accelerators written below are the defaults until then.
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
@@ -25,7 +27,11 @@ export function buildMenu(win: () => BrowserWindow | null, actions: MenuActions 
   const send = (id: string) => () => win()?.webContents.send("menu:command", id);
   const item = (label: string, id: string, accelerator?: string, register = false): MenuItemConstructorOptions => {
     const key = !register && id in userKeys ? userKeys[id] || undefined : accelerator; // ⌘ shortcuts are fixed
-    return { label, click: send(id), accelerator: key, registerAccelerator: register };
+    const click: MenuItemConstructorOptions["click"] = (_item, _win, event) => {
+      if (!register && event.triggeredByAccelerator) return; // e.g. "p" typed in a tag name must not propagate
+      send(id)();
+    };
+    return { label, click, accelerator: key, registerAccelerator: register };
   };
   const isMac = process.platform === "darwin";
 
