@@ -21,10 +21,10 @@ function isConfirmKey(e: React.KeyboardEvent): boolean {
   return e.key === "Enter" && !e.repeat && !(e.target as HTMLElement).closest("button");
 }
 
-export function StructuresDialog({ title, subtitle, tags, onConfirm, onCancel }: {
-  title: string; subtitle: string; tags: Tag[]; onConfirm: (tags: string[]) => void; onCancel: () => void;
+export function StructuresDialog({ title, subtitle, tags, ticked, onConfirm, onCancel }: {
+  title: string; subtitle: string; tags: Tag[]; ticked?: string[]; onConfirm: (tags: string[]) => void; onCancel: () => void;
 }) {
-  const [on, setOn] = useState(() => new Set(tags.map((t) => t.name)));
+  const [on, setOn] = useState(() => new Set(ticked ?? tags.map((t) => t.name)));
   const toggle = (name: string) => setOn((s) => {
     const n = new Set(s);
     if (n.has(name)) n.delete(name);

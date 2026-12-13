@@ -40,12 +40,13 @@ export interface FrameInfo {
   review?: Review | null;
 }
 
-export type PropagateMode = "frame" | "interval" | "promote";
+export type PropagateMode = "frame" | "add" | "interval" | "promote";
 
 export interface PropagationPlan {
   frames: number;
   longest: number; // frames in the longest stretch (warning above 30)
   tags: string[]; // tags on the frames it starts from
+  missing?: string[]; // "add" mode: tags the frame next to the start does not have (ticked at first)
   stretches: [number, number][]; // [t first, t last]
 }
 

@@ -643,7 +643,16 @@ export function Editor({ project, setProject, masters, annotator, onClose }: Pro
     if (blocked) return setHint(blocked);
     try {
       await queue.current; // pending saves first: the engine plans from what is on disk
-      const plan = await call<PropagationPlan>("propagate_plan", { video_id: videoId, mode, ...params });
+      let plan: PropagationPlan;
+      try {
+        plan = await call<PropagationPlan>("propagate_plan", { video_id: videoId, mode, ...params });
+      } catch (e) {
+        if (mode !== "frame") throw e;
+        // the next frame is already yours: offer to add the ticked structures where they are missing
+        plan = await call<PropagationPlan>("propagate_plan", { video_id: videoId, mode: "add", ...params }).catch(() => { throw e; });
+        mode = "add";
+        title = title.replace("Propagate", "Add structures");
+      }
       if (plan.frames === 0) return setHint("Nothing to propagate here: the frames around are already yours or reviewed.");
       const ask = { mode, params, plan, title };
       if (mode === "interval" && plan.longest > (prefs.longInterval ?? LONG_STRETCH)) setLongAsk(ask);
@@ -1179,8 +1188,10 @@ export function Editor({ project, setProject, masters, annotator, onClose }: Pro
       )}
       {asking && (
         <StructuresDialog title={asking.title}
-          subtitle={`${asking.plan.frames} frames. Untick the structures you do not want to propagate.`}
-          tags={tagsOf(asking.plan.tags)} onCancel={() => setAsking(null)}
+          subtitle={asking.mode === "add"
+            ? `${asking.plan.frames} frames, some already yours. Tick only the structures to add: they go only on frames that lack them, nothing already there is changed, and those frames go back to review.`
+            : `${asking.plan.frames} frames. Untick the structures you do not want to propagate.`}
+          tags={tagsOf(asking.plan.tags)} ticked={asking.plan.missing} onCancel={() => setAsking(null)}
           onConfirm={(tags) => void runPropagation(asking.mode, asking.params, tags)} />
       )}
       {progress && <ProgressDialog done={progress.done} total={progress.total} onCancel={() => void call("propagate_cancel").catch(() => {})} />}

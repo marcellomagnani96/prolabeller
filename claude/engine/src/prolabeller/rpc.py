@@ -26,7 +26,7 @@ from . import __version__
 from .labels import MasterError, apply_master, master_changes, master_with_color, read_master, write_master_template, write_master_xlsx
 from .seed.grow import TOLERANCE_MAX, TOLERANCE_MIN, grow
 from .seed.masks import mask_to_polygons
-from .seed.plan import PlanError, Stretch, frame_count, longest, plan_from_frame, plan_interval, plan_promote
+from .seed.plan import PlanError, Stretch, frame_count, longest, plan_add, plan_from_frame, plan_interval, plan_promote
 from .seed.propagate import Cancelled, run as run_propagation
 from .seed.sam import SeedError
 from .seed.service import SeedService
@@ -332,6 +332,9 @@ class Session:
         if mode == "frame":
             stretches = plan_from_frame(set(anchors), self._fps_index(t), 1 if direction > 0 else -1,
                                         max(1, min(int(n), 100)), self._total(video_id))
+        elif mode == "add":
+            stretches = plan_add(set(anchors), self._fps_index(t), 1 if direction > 0 else -1,
+                                 max(1, min(int(n), 100)), self._total(video_id))
         elif mode == "interval":
             stretches = plan_interval(set(anchors), self._fps_index(t_start), self._fps_index(t_end))
         elif mode == "promote":
@@ -352,8 +355,14 @@ class Session:
     def propagate_plan(self, video_id: str, mode: str, **kw) -> dict:
         stretches, anchors, _ = self._stretches(video_id, mode, **kw)
         tags = sorted({r["tags"][0] for a in self._used_anchors(stretches) for r in anchors[a] if r.get("tags")})
-        return {"frames": frame_count(stretches), "longest": longest(stretches), "tags": tags,
-                "stretches": [[self._grid_t(s.frames[0]), self._grid_t(s.frames[-1])] for s in stretches]}
+        out = {"frames": frame_count(stretches), "longest": longest(stretches), "tags": tags,
+               "stretches": [[self._grid_t(s.frames[0]), self._grid_t(s.frames[-1])] for s in stretches]}
+        if mode == "add":  # ticked at first: the structures the frame next to the start does not have yet
+            s = stretches[0]
+            fid = self._frame_id(video_id, s.frames[0] if s.left is not None else s.frames[-1])
+            have = {g["tags"][0] for g in self.project.regions(fid) if g.get("tags")} if fid in self.project.data["assets"] else set()
+            out["missing"] = [t for t in tags if t not in have]
+        return out
 
     def propagate_start(self, video_id: str, mode: str, tags: list[str], detail: int = 30, **kw) -> Future:
         stretches, anchors, promoted = self._stretches(video_id, mode, **kw)
@@ -392,8 +401,10 @@ class Session:
             raise RpcError("This propagation is no longer available: run it again.")
         vid = run["video_id"]
         anchors = self._anchors(vid)
+        add = run["mode"] == "add"
         # a frame that became one of the user's while SAM was working is never overwritten
-        frames = [r for r in run["frames"] if r.index not in anchors]
+        # (in "add" mode nothing is overwritten anywhere: only structures a frame lacks are added)
+        frames = run["frames"] if add else [r for r in run["frames"] if r.index not in anchors]
         try:  # before touching anything: if VoTT saved the project, nothing is written and the run stays available
             self.project.check_unchanged([self._frame_id(vid, r.index) for r in frames] + [vid])
         except ProjectChangedError:
@@ -415,6 +426,13 @@ class Session:
                 old_review = copy.deepcopy(self.sidecar.review(fid))
                 source = self._frame_id(vid, r.source)
                 regions = [make_region(tag, pts) for tag in sorted(r.polygons) for pts in r.polygons[tag]]
+                if add:
+                    existing = self.project.regions(fid) if fid in self.project.data["assets"] else []
+                    have = {g["tags"][0] for g in existing if g.get("tags")}
+                    regions = [g for g in regions if g["tags"][0] not in have]
+                    if not regions:
+                        continue  # every ticked structure is already on this frame: left as it is
+                    regions = [dict(g) for g in existing] + regions
                 prov = {g["id"]: {"tool": "propagated", "propagation": {"run": run_id, "from": source}}
                         for g in regions}
                 # annotator "": a machine write is not one of the person's saves in the per-annotator log

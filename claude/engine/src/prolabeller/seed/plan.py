@@ -34,6 +34,18 @@ def plan_from_frame(anchors: set[int], start: int, direction: int, n: int, total
     return [Stretch(tuple(sorted(frames)), None, start)]
 
 
+def plan_add(anchors: set[int], start: int, direction: int, n: int, total: int) -> list[Stretch]:
+    """Like plan_from_frame, but it walks across the user's frames too: the caller only adds missing structures."""
+    if start not in anchors:
+        raise PlanError("Propagation starts from one of your labelled frames.")
+    frames = [i for i in (start + direction * k for k in range(1, n + 1)) if 0 <= i < total]
+    if not frames:
+        raise PlanError("Nothing to propagate: this is the last frame.")
+    if direction > 0:
+        return [Stretch(tuple(frames), start, None)]
+    return [Stretch(tuple(sorted(frames)), None, start)]
+
+
 def plan_interval(anchors: set[int], first: int, last: int) -> list[Stretch]:
     first, last = min(first, last), max(first, last)
     if first not in anchors or last not in anchors:

@@ -368,3 +368,27 @@ def test_the_summary_tells_the_remembered_export_choice(session, monkeypatch):
         "R", (), {"json_path": "x", "count": 0, "previous": None})())
     call(session, "export", include_unreviewed=False)
     assert session.summary()["export_unreviewed"] is False
+
+
+def test_add_mode_adds_a_new_structure_across_the_users_frames_and_keeps_theirs(session):
+    v = vid(session)
+    call(session, "propagate_apply", run_id=started(session))
+    call(session, "set_review_state", video_id=v, t=1 / 15, state="accepted")  # frame 1 is now the user's
+    frame_plan = handle(session, {"id": 1, "method": "propagate_plan",
+                                  "params": {"video_id": v, "mode": "frame", "t": 0.0, "direction": 1, "n": 3}})
+    assert "already one of yours" in frame_plan["error"]["message"]
+    # a new structure drawn on frame 0, then added forward
+    session.set_frame_regions(v, 0.0, [polygon("FD", 100, 80, 60, 50, "u0"), polygon("ICA", 10, 10, 40, 40, "n0")])
+    p = call(session, "propagate_plan", video_id=v, mode="add", t=0.0, direction=1, n=3)
+    assert p["frames"] == 3 and p["missing"] == ["ICA"]
+    before = {i: f["regions"] for i, f in frames_by_index(session).items()}
+    run_id = call(session, "propagate_start", video_id=v, mode="add", t=0.0, direction=1, n=3, tags=["ICA"])["run_id"]
+    assert call(session, "propagate_apply", run_id=run_id)["written"] == 3
+    fr = frames_by_index(session)
+    for i in (1, 2, 3):
+        assert fr[i]["regions"][:len(before[i])] == before[i]  # what was there is untouched
+        assert [g["tags"] for g in fr[i]["regions"][len(before[i]):]] == [["ICA"]]
+        assert fr[i]["review"]["state"] == "todo"  # the accepted frame 1 goes back to review
+    call(session, "propagate_undo", run_id=run_id)
+    fr = frames_by_index(session)
+    assert fr[1]["regions"] == before[1] and fr[1]["review"]["state"] == "accepted"
